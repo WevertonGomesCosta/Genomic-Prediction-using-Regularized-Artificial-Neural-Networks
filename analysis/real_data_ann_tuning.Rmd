@@ -1,0 +1,855 @@
+---
+title: "Real data: ANN hyperparameter tuning"
+author:
+  - Weverton Gomes da Costa
+date: "`r Sys.Date()`"
+site: workflowr::wflow_site
+output:
+  workflowr::wflow_html:
+    toc: true
+    toc_depth: 3
+    toc_float: true
+    code_download: true
+    code_folding: show
+    pandoc_args: ["--from=markdown+autolink_bare_uris+tex_math_single_backslash-native_divs"]
+editor_options:
+  chunk_output_type: console
+---
+
+## 1. Purpose
+
+This module selects hyperparameters for four feed-forward genomic prediction
+models: `ANN_0`, `ANN_L1`, `ANN_L2` and `ANN_L1_L2`. It is separated from
+[final ANN fitting and evaluation](real_data_ann.html) because the
+nested search is computationally expensive. Routine rendering restores the
+completed internal evaluations rather than training the networks again.
+
+The definitive search combines the distinct configurations evaluated during
+the development of the tuning procedure. Candidate sets were assembled through
+an initial conditional search and subsequent joint searches with expanded and
+refined domains. The resulting set is task-specific; it is neither a complete
+factorial grid nor a single prospectively sampled uniform grid. Duplicate
+configurations in the same task were evaluated only once in the consolidated
+results. The historical search stages remain documented separately; the
+selection here treats every evaluated configuration as part of one candidate set.
+
+Each regularization variant selects its own architecture, learning rate and
+applicable penalty coefficients. Only internal assessment RMSE and the
+specified tie-breakers determine selection. No outer-assessment response or
+external predictive metric is used to choose a configuration. The search was
+refined retrospectively, so the existing outer folds are not a new independent
+validation of the resulting procedure.
+
+## 2. Computational environment
+
+The normal build uses `knitr`, `ggplot2`, `ggthemes` and `digest` (for
+SHA-256 verification). `torch` is needed
+only to reproduce the expensive inner fits. The training code is included
+below as non-evaluated chunks; it is never called by ordinary rendering.
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE,
+                      cache = FALSE, fig.align = "center", out.width = "100%")
+options(stringsAsFactors = FALSE)
+```
+
+```{r packages}
+library(knitr)
+library(ggplot2)
+library(ggthemes)
+```
+
+## 3. Input data
+
+The same 195 individuals of *Coffea arabica*, 20,887 markers and three precomputed phenotypic BLUP targets are retained. The BLUPs were obtained before genomic validation; the phenotypic model is not refitted within the genomic folds.
+
+```{r input-data}
+dataset <- "real"
+common <- readRDS("output/real/audit/preprocessed_real_common.rds")
+cv <- readRDS("output/real/validation/real_cv_design.rds")
+geno <- as.matrix(common$genotype)
+ids <- rownames(geno)
+groups <- as.character(common$traits)
+phenotype <- common$phenotype
+base <- "output/ann_improvement/E01_joint_tuning"
+unified_dir <- file.path(base, "E01H_unified_tuning")
+output_dir <- file.path(unified_dir, "tutorial_tuning", dataset)
+tasks <- read.csv(file.path(base, "design", "task_manifest.csv"))
+tasks <- tasks[tasks$Dataset == dataset, , drop = FALSE]
+seeds <- read.csv(file.path(base, "design", "inner_seed_manifest.csv"))
+seeds <- seeds[seeds$Dataset == dataset, , drop = FALSE]
+stopifnot(nrow(geno) == 195L, ncol(geno) == 20887L,
+          length(unique(ids)) == 195L, nrow(tasks) == 75L,
+          nrow(seeds) == 1200L, length(cv$outer_splits) == 25L)
+knitr::kable(data.frame(Individuals = nrow(geno), Markers = ncol(geno),
+                         Groups = length(groups), Tasks = nrow(tasks),
+                         Outer_splits = length(cv$outer_splits)),
+             row.names = FALSE, caption = "Genomic data and fixed validation design")
+```
+
+## 4. Network architecture and regularization
+
+A feed-forward network maps a vector of standardized marker scores to one
+continuous prediction. Hidden layers use ReLU; the output layer is linear.
+For the fitting subset, the loss is the mean squared error in the standardized
+response plus explicit L1 and/or L2 penalties on weight matrices (not biases).
+
+$$\mathcal{L}=\frac{1}{n}\sum_i(y_i^*-\hat y_i^*)^2 +
+\lambda_1\sum_l\|W_l\|_1+\frac{\lambda_2}{2}\sum_l\|W_l\|_F^2.$$
+
+Here, $n$ is the number of fitting individuals, $y_i^*$ and $\hat y_i^*$
+are the standardized response and its prediction, and $W_l$ is the weight
+matrix of layer $l$ (including the output layer). The L1 term is the
+entrywise sum of absolute weights; the L2 term is the sum of squared weights,
+multiplied by $\lambda_2/2$, exactly as implemented below. Biases are excluded
+from both penalties. The four variants differ by whether each coefficient
+is zero or positive.
+
+```{r network-variants}
+models <- c("ANN_0", "ANN_L1", "ANN_L2", "ANN_L1_L2")
+knitr::kable(data.frame(Model = models,
+                         L1 = c("Zero", "Positive", "Zero", "Positive"),
+                         L2 = c("Zero", "Zero", "Positive", "Positive")),
+             row.names = FALSE, caption = "Explicit weight regularization")
+```
+
+The following architecture definitions reproduce the nine configurations
+used in the archived evaluations.
+
+```{r architectures}
+ARCHITECTURES <- list(
+  `2` = c(2L),
+  `4` = c(4L),
+  `8` = c(8L),
+  `16` = c(16L),
+  `32` = c(32L),
+  `8-4` = c(8L, 4L),
+  `16-8` = c(16L, 8L),
+  `32-16` = c(32L, 16L),
+  `64-32` = c(64L, 32L)
+)
+architecture_table <- data.frame(
+  Architecture = names(ARCHITECTURES),
+  Hidden_layers = lengths(ARCHITECTURES),
+  Parameters = vapply(ARCHITECTURES, function(h) {
+    sum(c(ncol(geno), h) * c(h, 1L) + c(h, 1L))
+  }, numeric(1)))
+knitr::kable(architecture_table, row.names = FALSE, caption = "Hidden layers and trainable parameters")
+```
+
+## 5. Hyperparameter search space
+
+### 5.1. Investigated domain
+
+The domain includes six learning rates, nine positive L1 values and seven
+positive L2 values. Zero is used for an inactive penalty. Only the combinations
+actually evaluated are included, with one row per task and configuration.
+
+```{r search-domain}
+knitr::kable(data.frame(
+  Hyperparameter = c("Architecture", "Learning rate", "L1", "L2"),
+  Values = c(paste(names(ARCHITECTURES), collapse = ", "),
+             "0.00003125, 0.0000625, 0.000125, 0.00025, 0.0005, 0.001",
+             "0, 0.000001, 0.00001, 0.0001, 0.0003, 0.001, 0.003, 0.01, 0.03, 0.1",
+             "0, 0.000001, 0.00001, 0.0001, 0.001, 0.01, 0.03, 0.1")),
+  row.names = FALSE, caption = "Values investigated across the unified search")
+```
+
+### 5.2. Actual candidate configurations
+
+The consolidated candidate table is the source of the exact search schedule.
+The schedule contains only identities and hyperparameters; its construction
+below does not read external performance or modify the candidate set.
+
+```{r candidate-schedule}
+candidate_summary <- read.csv(file.path(unified_dir, "candidate_summary.csv"),
+                              colClasses = c(Architecture = "character"),
+                              na.strings = c("NA", "NaN", ""))
+candidate_summary <- candidate_summary[candidate_summary$Dataset == dataset, , drop = FALSE]
+identity_columns <- c("Dataset", "Group", "Repetition", "Fold", "SplitID", "TaskID")
+config_columns <- c("ConfigID", "Model", "Architecture", "Learning_rate", "L1", "L2", "TieBreakID")
+candidate_grid <- candidate_summary[, c(identity_columns, config_columns)]
+stopifnot(!anyDuplicated(candidate_grid[, c("TaskID", "ConfigID")]),
+          setequal(candidate_grid$TaskID, tasks$TaskID),
+          all(candidate_grid$Model %in% models),
+          all(candidate_grid$Architecture %in% names(ARCHITECTURES)))
+# Count evaluated combinations, not hypothetical Cartesian products.
+coverage <- aggregate(ConfigID ~ Group + Model, candidate_grid, length)
+names(coverage)[3] <- "Candidates"
+coverage$Inner_fits <- 4L * coverage$Candidates
+knitr::kable(coverage, row.names = FALSE, caption = "Number of evaluated candidates and inner fits")
+```
+
+## 6. Nested cross-validation
+
+### 6.1. Separation of training and evaluation
+
+Five repetitions of five outer folds are fixed. For each outer task, four
+inner folds are used. The inner analysis subset is split into a fitting subset
+and an early-stopping subset (15% rounded to the nearest integer). The inner
+assessment subset is used only for candidate evaluation. Preprocessing means
+and standard deviations are estimated from the fitting subset, not from the
+inner assessment or outer assessment individuals. Marker scales below
+$10^{-8}$ are replaced by one; the response scale is bounded below by $10^{-8}$.
+
+```{r partition-sizes}
+outer <- cv$outer_splits[[tasks$SplitID[1]]]
+inner <- cv$inner_splits[[tasks$SplitID[1]]][["I1"]]
+n_early <- round(0.15 * length(inner$analysis_ids))
+knitr::kable(data.frame(
+  Subset = c("Outer analysis", "Outer assessment", "Inner analysis",
+             "Inner fitting", "Early stopping", "Inner assessment"),
+  Individuals = c(length(outer$analysis_ids), length(outer$assessment_ids),
+                  length(inner$analysis_ids), length(inner$analysis_ids) - n_early,
+                  n_early, length(inner$assessment_ids))),
+  row.names = FALSE, caption = "Sample sizes in the first fixed partition")
+```
+
+### 6.2. Fixed random-number streams
+
+The original experimental seed manifest is preserved. Validation seeds are
+shared across variants in each inner fold; initialization seeds are fixed by
+task, variant and fold. They are not optimized. The archived run uses the
+L'Ecuyer-CMRG generator and the CUDA backend. The actual fold assignments are
+checked against the saved partition identifiers before replay.
+
+```{r seed-preview}
+knitr::kable(head(seeds[, c("TaskID", "Model", "InnerFold", "Validation_seed",
+                          "Initialization_seed")]),
+             row.names = FALSE, caption = "Example of fixed internal seeds")
+```
+
+## 7. Hyperparameter optimization
+
+### 7.1. Training controls
+
+The full-batch Adam optimizer updates the weights and biases using the
+penalized fitting loss in Section 4. Early stopping instead monitors the
+**unpenalized MSE** of the standardized response in the early-stopping
+subset, with a patience of 25 epochs, a minimum improvement of $10^{-6}$
+and a ceiling of 2,000 epochs. The best validation checkpoint is restored
+before predicting the inner assessment subset. Predictions are transformed
+back to the original response scale, where RMSE and Pearson are computed.
+The mean of the four inner assessment RMSE values is the primary criterion
+for selecting hyperparameters; early-stopping MSE is not the ranking metric. The following chunks preserve
+the approved dataset-specific implementation rather than introducing a new
+training algorithm. **All computational replay chunks are disabled.**
+
+```{r replay-environment, eval=FALSE}
+stopifnot(as.character(packageVersion("torch")) == "0.16.3",
+          torch::torch_is_installed(), torch::cuda_is_available())
+RNGkind("L'Ecuyer-CMRG", normal.kind = "Inversion", sample.kind = "Rejection")
+input <- list(dataset = dataset, geno = geno, ids = ids, phenotype = phenotype,
+              cv = cv, groups = groups)
+parts <- readRDS(file.path(base, "functional_validation", "preparation", "partition_ids.rds"))
+```
+
+The real-data network definition is retained inside the fitting code in Section 7.3.
+
+### 7.2. Fold-specific preprocessing
+
+The following code prepares four bundles for the task. Within each inner
+fold, a fixed seed partitions the analysis individuals into fitting and
+early-stopping subsets. Each marker is centered by its fitting-subset mean
+and divided by its fitting-subset standard deviation; scales below
+$10^{-8}$ are replaced by one. Responses are centered and scaled using the
+fitting-subset mean and standard deviation (with a lower bound of $10^{-8}$).
+The same estimates transform the early-stopping and inner-assessment
+predictors. The inner-assessment responses remain on their original scale.
+The bundles are reused across candidates within a task, so changes in
+hyperparameters do not change the data partitions or scaling estimates.
+
+```{r internal-bundles, eval=FALSE}
+real_bundles <- function(input, task, device) {
+
+  geno <- input$geno; ids <- input$ids; phenotype <- input$phenotype; cv <- input$cv
+  scenario_names <- input$groups
+  SEED_GLOBAL <- if(input$dataset=="simulated") 20260821L else 20261105L
+  MAX_EPOCHS <- 2000L; PATIENCE <- 25L; MIN_DELTA <- 1e-6; EARLY_VALIDATION_FRACTION <- 0.15
+  # Original workers used future(..., seed=TRUE); explicit RNG kind prevents
+  # a serial caller silently using Mersenne-Twister for the same integer seed.
+  RNGkind("L'Ecuyer-CMRG", normal.kind="Inversion", sample.kind="Rejection")
+  ANN_DEVICE_LABEL <- device; ANN_DEVICE <- torch::torch_device(device)
+
+      trait <- task$Trait
+      trait_index <- task$TraitIndex
+
+      # Phase 1: prepare and reuse the four inner-fold data bundles.
+      inner <- cv$inner_splits[[task$SplitID]]
+      bundles <- vector("list", 4L)
+
+      for (inner_fold in seq_len(4L)) {
+        inner_split <- inner[[paste0("I", inner_fold)]]
+
+        # Separate fitting and early-stopping individuals within each inner fold.
+        validation_seed <- SEED_GLOBAL + task$Repetition * 10000L + task$OuterFold * 1000L +
+        inner_fold * 10L
+
+        set.seed(validation_seed)
+
+        n_validation <- as.integer(round(length(inner_split$analysis_ids) *
+          EARLY_VALIDATION_FRACTION))
+
+        validation_ids <- sort(sample(inner_split$analysis_ids, size = n_validation, replace = FALSE
+        ))
+
+        fit_ids <- sort(setdiff(inner_split$analysis_ids, validation_ids))
+        fit_index <- match(fit_ids, ids)
+        validation_index <- match(validation_ids, ids)
+        assessment_index <- match(inner_split$assessment_ids, ids)
+
+        # Estimate marker scaling and BLUP centering from fitting individuals only.
+        x_center <- colMeans(geno[fit_index, , drop = FALSE])
+        x_scale <- apply(geno[fit_index, , drop = FALSE], 2, sd)
+        zero_variance <- x_scale < 1e-8
+        x_scale[zero_variance] <- 1
+        y_center <- mean(phenotype[[trait]][fit_index])
+        y_scale <- max(sd(phenotype[[trait]][fit_index]), 1e-8)
+        x_fit <- sweep(sweep(geno[fit_index, , drop = FALSE], 2, x_center, "-"), 2, x_scale, "/")
+        x_validation <- sweep(sweep(geno[validation_index, , drop = FALSE], 2, x_center, "-"), 2,
+          x_scale,
+          "/")
+
+        x_assessment <- sweep(sweep(geno[assessment_index, , drop = FALSE], 2, x_center, "-"), 2,
+          x_scale,
+          "/")
+
+        y_fit <- (phenotype[[trait]][fit_index] - y_center) / y_scale
+        y_validation <- (phenotype[[trait]][validation_index] - y_center) / y_scale
+        bundles[[inner_fold]] <- list(x_fit = torch::torch_tensor(x_fit,
+          dtype = torch::torch_float()
+        )$to(
+          device = ANN_DEVICE),
+          y_fit = torch::torch_tensor(matrix(y_fit, ncol = 1L), dtype = torch::torch_float())$to(
+          device = ANN_DEVICE),
+          x_validation = torch::torch_tensor(x_validation, dtype = torch::torch_float())$to(
+          device = ANN_DEVICE),
+          y_validation = torch::torch_tensor(matrix(y_validation, ncol = 1L),
+          dtype = torch::torch_float()
+        )$to(
+          device = ANN_DEVICE),
+          x_assessment = torch::torch_tensor(x_assessment, dtype = torch::torch_float())$to(
+          device = ANN_DEVICE),
+          y_assessment = phenotype[[trait]][assessment_index],
+          y_center = y_center,
+          y_scale = y_scale,
+          zero_variance_markers = sum(zero_variance)
+        )
+
+        rm(x_fit, x_validation, x_assessment)
+      }
+
+bundles
+}
+```
+
+### 7.3. Neural network fitting and inner assessment
+
+For each candidate and inner fold, the code initializes a new network using
+the fixed initialization seed. In the forward pass the standardized marker
+vector passes through the linear hidden layers and ReLU activations, followed
+by a linear output. Adam updates parameters through automatic differentiation
+of the fitting loss, including the applicable L1 and L2 penalties. At each
+epoch the unpenalized validation MSE is evaluated without gradients. The
+weights and biases are copied whenever this MSE improves by more than the
+minimum increment; otherwise the patience counter increases. After stopping,
+the saved parameters are restored. The predictions for the inner assessment
+subset are multiplied by the fitting-response scale and shifted by its mean
+before RMSE and Pearson are calculated. No outer-assessment outcome enters
+these operations.
+
+```{r internal-fit, eval=FALSE}
+real_inner <- function(input, task, candidate, bundle, inner_fold, seed, device) {
+
+  geno <- input$geno; ids <- input$ids; phenotype <- input$phenotype; cv <- input$cv
+  scenario_names <- input$groups
+  SEED_GLOBAL <- if(input$dataset=="simulated") 20260821L else 20261105L
+  MAX_EPOCHS <- 2000L; PATIENCE <- 25L; MIN_DELTA <- 1e-6; EARLY_VALIDATION_FRACTION <- 0.15
+  # Original workers used future(..., seed=TRUE); explicit RNG kind prevents
+  # a serial caller silently using Mersenne-Twister for the same integer seed.
+  RNGkind("L'Ecuyer-CMRG", normal.kind="Inversion", sample.kind="Rejection")
+  ANN_DEVICE_LABEL <- device; ANN_DEVICE <- torch::torch_device(device)
+
+initialization_seed <- as.integer(seed)
+hidden_units <- ARCHITECTURES[[candidate$Architecture]]
+started <- proc.time()[["elapsed"]]
+            set.seed(initialization_seed)
+
+            torch::torch_manual_seed(as.integer(initialization_seed))
+
+            layer1 <- torch::nn_linear(ncol(geno), hidden_units[1L])$to(device = ANN_DEVICE)
+
+            if (length(hidden_units) == 2L) {
+              layer2 <- torch::nn_linear(hidden_units[1L], hidden_units[2L])$to(device = ANN_DEVICE)
+              output_layer <- torch::nn_linear(hidden_units[2L], 1L)$to(device = ANN_DEVICE)
+              optimizer_parameters <- c(layer1$parameters, layer2$parameters, output_layer$parameters)
+
+            } else {
+              layer2 <- NULL
+              output_layer <- torch::nn_linear(hidden_units[1L], 1L)$to(device = ANN_DEVICE)
+              optimizer_parameters <- c(layer1$parameters, output_layer$parameters)
+            }
+            # Optimize MSE with the candidate learning rate and explicit L1/L2 terms.
+            optimizer <- torch::optim_adam(params = optimizer_parameters,
+              lr = candidate$Learning_rate,
+              weight_decay = 0
+            )
+
+            best_validation_loss <- Inf
+            best_epoch <- 1L
+            stale_epochs <- 0L
+            last_epoch <- 0L
+            stopped_by_patience <- FALSE
+            layer1_state <- layer1$state_dict()
+            best_layer1_state <- layer1_state
+
+            for (state_name in names(layer1_state)) {
+              best_layer1_state[[state_name]] <- layer1_state[[state_name]]$detach()$clone()
+            }
+            if (!is.null(layer2)) {
+              layer2_state <- layer2$state_dict()
+              best_layer2_state <- layer2_state
+
+              for (state_name in names(layer2_state)) {
+                best_layer2_state[[state_name]] <- layer2_state[[state_name]]$detach()$clone()
+              }
+            }
+            output_state <- output_layer$state_dict()
+            best_output_state <- output_state
+
+            for (state_name in names(output_state)) {
+              best_output_state[[state_name]] <- output_state[[state_name]]$detach()$clone()
+            }
+            # Phase 3: optimize weights and select the best early-validation epoch.
+            for (epoch in seq_len(MAX_EPOCHS)) {
+              last_epoch <- epoch
+
+              layer1$train()
+              output_layer$train()
+
+              if (!is.null(layer2)) {
+                layer2$train()
+              }
+              optimizer$zero_grad()
+
+              hidden_prediction <- torch::nnf_relu(layer1(bundle$x_fit))
+
+              if (!is.null(layer2)) {
+                hidden_prediction <- torch::nnf_relu(layer2(hidden_prediction))
+              }
+              prediction <- output_layer(hidden_prediction)
+              penalty_l1 <- layer1$weight$abs()$sum() + output_layer$weight$abs()$sum()
+              penalty_l2 <- layer1$weight$pow(2)$sum() + output_layer$weight$pow(2)$sum()
+
+              if (!is.null(layer2)) {
+                penalty_l1 <- penalty_l1 + layer2$weight$abs()$sum()
+                penalty_l2 <- penalty_l2 + layer2$weight$pow(2)$sum()
+              }
+              # Penalize weights only; do not regularize network biases.
+              loss <- torch::nnf_mse_loss(prediction, bundle$y_fit) + candidate$L1 * penalty_l1 + (
+                candidate$L2 / 2
+              ) *
+              penalty_l2
+
+              loss$backward()
+              optimizer$step()
+
+              layer1$eval()
+              output_layer$eval()
+
+              if (!is.null(layer2)) {
+                layer2$eval()
+              }
+              validation_hidden <- torch::with_no_grad({
+                torch::nnf_relu(layer1(bundle$x_validation))
+              })
+              if (!is.null(layer2)) {
+                validation_hidden <- torch::with_no_grad({
+                  torch::nnf_relu(layer2(validation_hidden))
+                })
+              }
+              validation_prediction <- torch::with_no_grad({
+                output_layer(validation_hidden)
+              })
+              validation_loss <- torch::with_no_grad({
+                torch::nnf_mse_loss(validation_prediction, bundle$y_validation)
+              })
+              validation_value <- as.numeric(validation_loss$to(device = torch::torch_device("cpu")
+              ))
+
+              improved <- validation_value <
+              best_validation_loss - MIN_DELTA
+
+              if (improved) {
+                best_validation_loss <- validation_value
+                best_epoch <- epoch
+                stale_epochs <- 0L
+                layer1_state <- layer1$state_dict()
+
+                for (state_name in names(layer1_state)) {
+                  best_layer1_state[[state_name]] <- layer1_state[[state_name]]$detach()$clone()
+                }
+                if (!is.null(layer2)) {
+                  layer2_state <- layer2$state_dict()
+
+                  for (state_name in names(layer2_state)) {
+                    best_layer2_state[[state_name]] <- layer2_state[[state_name]]$detach()$clone()
+                  }
+                }
+                output_state <- output_layer$state_dict()
+
+                for (state_name in names(output_state)) {
+                  best_output_state[[state_name]] <- output_state[[state_name]]$detach()$clone()
+                }
+              } else {
+                stale_epochs <- stale_epochs + 1L
+              }
+              if (stale_epochs >= PATIENCE) {
+                stopped_by_patience <- TRUE
+
+                break
+              }
+            }
+            # Restore the retained state before predicting the inner assessment set.
+            layer1$load_state_dict(best_layer1_state)
+
+            if (!is.null(layer2)) {
+              layer2$load_state_dict(best_layer2_state)
+            }
+            output_layer$load_state_dict(best_output_state)
+
+            layer1$eval()
+            output_layer$eval()
+
+            if (!is.null(layer2)) {
+              layer2$eval()
+            }
+            # Predict the inner assessment individuals after selecting the best epoch.
+            assessment_hidden <- torch::with_no_grad({
+              torch::nnf_relu(layer1(bundle$x_assessment))
+            })
+            if (!is.null(layer2)) {
+              assessment_hidden <- torch::with_no_grad({
+                torch::nnf_relu(layer2(assessment_hidden))
+              })
+            }
+            prediction_scaled <- torch::with_no_grad({
+              as.numeric(output_layer(assessment_hidden)$to(device = torch::torch_device("cpu")))
+            })
+            prediction_assessment <- prediction_scaled * bundle$y_scale + bundle$y_center
+            observed_assessment <- bundle$y_assessment
+            constant_prediction <- length(unique(prediction_assessment)) == 1L
+
+            if (!constant_prediction && length(unique(observed_assessment) ) > 1L) {
+              pearson <- cor(prediction_assessment, observed_assessment, method = "pearson")
+
+            } else {
+              pearson <- NA_real_
+            }
+            rmse <- sqrt(mean((prediction_assessment - observed_assessment)^2))
+
+list(RMSE=rmse,Pearson=pearson,EarlyStop_epoch=best_epoch,Last_epoch=last_epoch,
+Stopped_by_patience=stopped_by_patience,Hit_epoch_ceiling=last_epoch>=MAX_EPOCHS && !stopped_by_patience,
+Predicted=prediction_assessment, Total_seconds=proc.time()[["elapsed"]]-started)
+}
+```
+
+### 7.4. Replaying the fixed candidate schedule
+
+The following illustrative replay is a serial traversal of the exact unique
+candidate schedule and frozen seeds. The completed experiment used two workers
+and candidate checkpoints. Replay is deliberately disabled; enabling it would
+repeat all inner training in this dataset, not improve the archived results.
+If an independently authorized replay is required, its outputs must be kept
+separate from the definitive archived results. The example saves one candidate
+record at a time to a new directory; it does not overwrite existing results.
+This replay illustrates the individual inner fits; it does not reconstruct
+the complete archived consolidation, candidate summaries or final selection
+from the newly written replay records. Sections 8–11 therefore read and
+rank the completed unified archive rather than consume the independent
+replay directory.
+
+```{r replay-candidates, eval=FALSE}
+# Requires explicit authorization outside routine rendering.
+stop("Training disabled: do not remove this guard without explicit authorization.")
+replay_dir <- file.path(output_dir, "independent_replay")
+stopifnot(!dir.exists(replay_dir))
+dir.create(replay_dir, recursive = TRUE)
+for (ti in seq_len(nrow(tasks))) {
+  row <- tasks[ti, , drop = FALSE]
+  task <- data.frame(Scenario = row$Group, Trait = row$Group,
+                     TraitIndex = as.integer(row$GroupIndex),
+                     Repetition = row$Repetition, OuterFold = row$Fold,
+                     SplitID = row$SplitID, TaskID = row$TaskID)
+  outer <- cv$outer_splits[[task$SplitID]]
+  task_input <- input
+  assessment_index <- match(outer$assessment_ids, ids)
+  stopifnot(!anyNA(assessment_index))
+  task_input$phenotype[[as.character(task$Trait)]][assessment_index] <- NA_real_
+  task_seeds <- seeds[seeds$TaskID == row$TaskID, , drop = FALSE]
+  for (k in 1:4) {
+    split <- cv$inner_splits[[task$SplitID]][[paste0("I", k)]]
+    p <- parts[[paste(dataset, row$TaskID, k, sep = "__")]]
+    validation_seed <- unique(task_seeds$Validation_seed[task_seeds$InnerFold == k])
+    stopifnot(length(validation_seed) == 1L)
+    set.seed(as.integer(validation_seed))
+    early <- sort(sample(split$analysis_ids, round(length(split$analysis_ids) * 0.15)))
+    fit <- sort(setdiff(split$analysis_ids, early))
+    stopifnot(identical(fit, p$Fit), identical(early, p$Early),
+              identical(split$assessment_ids, p$Assessment))
+  }
+  bundles <- real_bundles(task_input, task, "cuda")
+  task_grid <- candidate_grid[candidate_grid$TaskID == row$TaskID, , drop = FALSE]
+  task_dir <- file.path(replay_dir, row$TaskID)
+  dir.create(task_dir)
+  for (j in seq_len(nrow(task_grid))) {
+    candidate <- task_grid[j, , drop = FALSE]
+    candidate_seeds <- task_seeds[task_seeds$Model == candidate$Model, , drop = FALSE]
+    candidate_seeds <- candidate_seeds[order(candidate_seeds$InnerFold), , drop = FALSE]
+    stopifnot(identical(as.integer(candidate_seeds$InnerFold), 1:4))
+    records <- vector("list", 4L)
+    for (k in 1:4) {
+      z <- real_inner(task_input, task, candidate, bundles[[k]], k,
+                       candidate_seeds$Initialization_seed[k], "cuda")
+      records[[k]] <- cbind(candidate, InnerFold = k,
+                            Validation_seed = candidate_seeds$Validation_seed[k],
+                            Initialization_seed = candidate_seeds$Initialization_seed[k],
+                            RMSE = z$RMSE, Pearson = z$Pearson,
+                            EarlyStop_epoch = z$EarlyStop_epoch, Last_epoch = z$Last_epoch,
+                            Stopped_by_patience = z$Stopped_by_patience,
+                            Hit_epoch_ceiling = z$Hit_epoch_ceiling)
+    }
+    saveRDS(do.call(rbind, records), file.path(task_dir, paste0(candidate$ConfigID, ".rds")))
+  }
+  rm(bundles)
+}
+```
+
+## 8. Hyperparameter selection
+
+### 8.1. Restore completed internal evaluations
+
+The definitive results are restored without initializing torch. A candidate
+must contain exactly four inner assessment evaluations. For simulated data,
+mean Pearson is undefined if any inner correlation is undefined; for real data,
+the average uses the available correlations and is undefined if none is available.
+The RMSE average always uses all four folds.
+
+```{r restore-fold-results}
+fold_results <- read.csv(file.path(unified_dir, "fold_results.csv"),
+                         colClasses = c(Architecture = "character"),
+                         na.strings = c("NA", "NaN", ""))
+fold_results <- fold_results[fold_results$Dataset == dataset, , drop = FALSE]
+# The old conditional-search sequence is archival provenance, not a tuning criterion.
+fold_results <- fold_results[, setdiff(names(fold_results), "T0Sequence"), drop = FALSE]
+fold_key <- paste(fold_results$TaskID, fold_results$ConfigID, sep = "|")
+candidate_key <- paste(candidate_summary$TaskID, candidate_summary$ConfigID, sep = "|")
+stopifnot(nrow(fold_results) == 4L * nrow(candidate_summary),
+          !anyDuplicated(fold_results[, c("TaskID", "ConfigID", "InnerFold")]),
+          all(table(fold_key) == 4L), setequal(fold_key, candidate_key),
+          all(fold_results$InnerFold %in% 1:4), all(is.finite(fold_results$RMSE)))
+```
+
+### 8.2. Ranking the configurations
+
+For every task and variant, the selected candidate minimizes mean inner
+assessment RMSE. Ties are resolved by higher mean inner Pearson (undefined
+values rank last), fewer trainable parameters, smaller sum of penalties,
+smaller learning rate and the fixed universal candidate identifier. Ranking
+uses the stored means, not means rounded for display. The frozen selection
+was performed on the original decimal representations; this R calculation
+checks that the numeric ranking reproduces the same configurations.
+
+```{r rank-configurations}
+pearson_rank <- candidate_summary$Mean_Pearson
+pearson_rank[!is.finite(pearson_rank)] <- -Inf
+rank_order <- order(candidate_summary$TaskID, match(candidate_summary$Model, models),
+                    candidate_summary$Mean_RMSE, -pearson_rank,
+                    candidate_summary$Parameters, candidate_summary$Penalty,
+                    candidate_summary$Learning_rate, candidate_summary$TieBreakID)
+ranked <- candidate_summary[rank_order, , drop = FALSE]
+ranked <- ranked[!duplicated(ranked[, c("TaskID", "Model")]), , drop = FALSE]
+selection_file <- file.path(unified_dir, "selected_configurations.csv")
+selection_sha256 <- digest::digest(selection_file, algo = "sha256",
+                                   file = TRUE, serialize = FALSE)
+stopifnot(identical(selection_sha256,
+                    "6753d5f85143767a28df18ed0dd19cd36a09a2f10d33658b24fdda68cda7857a"))
+selected_configurations <- read.csv(selection_file,
+                                     colClasses = c(Architecture = "character"),
+                                     na.strings = c("NA", "NaN", ""))
+selected_configurations <- selected_configurations[selected_configurations$Dataset == dataset, , drop = FALSE]
+stopifnot(nrow(selected_configurations) == 300L,
+          !anyDuplicated(selected_configurations[, c("TaskID", "Model")]),
+          setequal(paste(ranked$TaskID, ranked$ConfigID),
+                   paste(selected_configurations$TaskID, selected_configurations$ConfigID)))
+selection_preview <- head(selected_configurations[, c("Group", "SplitID", "Model", "Architecture",
+                                                       "Learning_rate", "L1", "L2", "Mean_RMSE", "Mean_Pearson")])
+# Format a display-only copy; retain the full numeric values in the selection.
+for (column in c("Learning_rate", "L1", "L2")) {
+  selection_preview[[column]] <- format(selection_preview[[column]],
+                                       scientific = FALSE, trim = TRUE, digits = 15)
+}
+knitr::kable(selection_preview, digits = 6,
+             row.names = FALSE, caption = "Example of selected configurations")
+```
+
+## 9. Tuning results
+
+The following summaries use only internal validation. Means of RMSE are
+presented by group and variant, not pooled across different response scales.
+The selected configurations can differ among outer tasks.
+
+```{r selected-performance}
+selection_summary <- aggregate(Mean_RMSE ~ Group + Model, selected_configurations, mean)
+selection_summary$Mean_Pearson <- vapply(seq_len(nrow(selection_summary)), function(i) {
+  x <- selected_configurations$Mean_Pearson[
+    selected_configurations$Group == selection_summary$Group[i] &
+    selected_configurations$Model == selection_summary$Model[i]]
+  if (any(is.finite(x))) mean(x[is.finite(x)]) else NA_real_
+}, numeric(1))
+knitr::kable(selection_summary, digits = 5, row.names = FALSE, caption = "Mean internal performance of selected configurations")
+```
+
+
+The combined L1+L2 variant has the lowest mean internal RMSE for Cer, BM and LP. Relative to ANN_0, the reductions calculated from the displayed means are approximately 2.37%, 1.22% and 0.97%, respectively. These are descriptive differences of internal means across 25 selected configurations per trait and variant, not average paired percentage reductions or held-out predictive performance.
+
+### 9.1. Candidate performance
+
+The boxplots show the distribution of mean inner-assessment RMSE over all
+evaluated candidates within each group and regularization variant. The
+number and composition of candidates differ among variants; the distributions
+therefore describe the investigated search space, not a balanced experiment
+for isolating regularization effects. Each group retains its own response
+scale. The selected-candidate means in the preceding table provide a separate
+summary of the best internal configurations.
+
+```{r candidate-rmse, fig.width=11, fig.height=7}
+ggplot(candidate_summary, aes(Model, Mean_RMSE, fill = Model)) +
+  geom_boxplot(outlier.size = 0.35) + facet_wrap(~ Group, scales = "free_y") +
+  labs(x = NULL, y = "Mean inner assessment RMSE", title = "Evaluated configurations") +
+  theme_gdocs() + theme(legend.position = "none", axis.text.x = element_text(angle = 30, hjust = 1))
+```
+
+### 9.2. Selected architectures
+
+The bars count selections for each hidden-layer architecture, grouped by
+variant and faceted by group. The 64-32 architecture is the most frequently selected structure (93 of 300 task–variant selections). All nine architectures occur among the selected configurations. This frequency describes the actual candidate schedule and does not establish an architecture effect in isolation.
+
+```{r selected-architecture, fig.width=11, fig.height=7}
+ggplot(selected_configurations, aes(factor(Architecture, levels = names(ARCHITECTURES)), fill = Model)) +
+  geom_bar(position = "dodge") + facet_wrap(~ Group) +
+  labs(x = "Hidden-layer architecture", y = "Selected configurations", fill = "Model") +
+  theme_gdocs() + theme(axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+### 9.3. Selected learning rates
+
+The bars count learning-rate selections by group and variant. The most frequent selected learning rate is 0.00025 (79 of 300 selections), followed by 0.0005 (73). All six investigated learning rates occur in the final selection.
+The frequencies are conditional on the candidate sets and their inner RMSE.
+
+```{r selected-learning-rate, fig.width=11, fig.height=7}
+ggplot(selected_configurations, aes(factor(Learning_rate), fill = Model)) +
+  geom_bar(position = "dodge") + facet_wrap(~ Group) +
+  labs(x = "Learning rate", y = "Selected configurations", fill = "Model") +
+  theme_gdocs() + theme(axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+### 9.4. Selected L1 penalties
+
+Only variants with a positive L1 coefficient are shown; each selected
+configuration contributes one count. Among the 150 selections with an active L1 penalty, 0.01 is the most frequent coefficient (47 selections), followed by 0.03 (32).
+Counts describe the selected penalty strengths, not marginal effects of L1.
+
+```{r selected-l1, fig.width=11, fig.height=7}
+ggplot(subset(selected_configurations, L1 > 0), aes(factor(L1), fill = Model)) +
+  geom_bar(position = "dodge") + facet_wrap(~ Group) +
+  labs(x = "L1 coefficient", y = "Selected configurations", fill = "Model") +
+  theme_gdocs() + theme(axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+### 9.5. Selected L2 penalties
+
+Only variants with a positive L2 coefficient are shown. Among the 150 selections with an active L2 penalty, 0.001 and 0.01 are the most frequent coefficients (37 and 36 selections, respectively).
+Because architecture, learning rate and penalties are jointly selected,
+these frequencies do not isolate the effect of L2.
+
+```{r selected-l2, fig.width=11, fig.height=7}
+ggplot(subset(selected_configurations, L2 > 0), aes(factor(L2), fill = Model)) +
+  geom_bar(position = "dodge") + facet_wrap(~ Group) +
+  labs(x = "L2 coefficient", y = "Selected configurations", fill = "Model") +
+  theme_gdocs() + theme(axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+## 10. Training diagnostics
+
+Early-stopping behavior and undefined correlations are reported without
+excluding candidates or repeating fits. An undefined Pearson correlation does
+not invalidate a finite RMSE. The epoch ceiling refers to inner tuning, not
+the separate final epoch selection.
+
+```{r inner-diagnostics}
+diagnostics <- aggregate(cbind(Fits = rep(1L, nrow(fold_results)),
+                                Constant = as.integer(fold_results$Constant_prediction),
+                                Undefined_Pearson = as.integer(!is.finite(fold_results$Pearson)),
+                                Epoch_ceiling = as.integer(fold_results$Hit_epoch_ceiling),
+                                Patience = as.integer(fold_results$Stopped_by_patience)) ~ Group + Model,
+                         fold_results, sum)
+knitr::kable(diagnostics, row.names = FALSE, caption = "Internal training diagnostics")
+```
+
+Of the 107,680 unique internal evaluations, 107,306 (99.65%) ended by patience and 374 (0.35%) reached the epoch ceiling without a patience stop. The 101 constant predictions coincide with 101 undefined Pearson correlations (0.09% of evaluations); these occur in L1-containing variants. The diagnostics describe all evaluated candidates, not only the selected configurations.
+These small proportions do not establish that every fit converged to a
+global optimum, but they do not motivate repeating the completed search.
+
+The next figure summarizes each selected candidate by the median best
+early-stopping epoch across its four inner folds. The logarithmic scale
+helps show the variation in training duration. Across the 300 selected configurations, the within-candidate median best epoch ranges from 1 to 442.5. BM, Cer and LP have medians across their 100 selected configurations of 16, 9.5 and 11.75 epochs, respectively. These are internal training diagnostics, not the durations used for final refits.
+
+```{r selected-epochs, fig.width=11, fig.height=7}
+ggplot(selected_configurations, aes(Model, Median_EarlyStop_epoch, fill = Model)) +
+  geom_boxplot(outlier.size = 0.5) + facet_wrap(~ Group) +
+  scale_y_log10() + labs(x = NULL, y = "Median best internal epoch (log scale)") +
+  theme_gdocs() + theme(legend.position = "none", axis.text.x = element_text(angle = 30, hjust = 1))
+```
+
+## 11. Output artifacts
+
+The dataset-specific artifacts below provide the definitive internal tuning
+results for the subsequent ANN module. The selection SHA-256 is calculated
+from the actual CSV before reading it and checked again before export.
+The metadata file contains one list object recording the source selection
+hash and the computational settings. The selection is preserved as stored
+in the unified archive. These files do not contain external predictions or
+external metrics. The historical tuning artifacts are not overwritten.
+
+```{r export-tuning-results}
+stopifnot(identical(digest::digest(selection_file, algo = "sha256",
+                                 file = TRUE, serialize = FALSE),
+                    selection_sha256))
+dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
+# Persist the task-specific schedule as well as all internal results.
+saveRDS(candidate_grid, file.path(output_dir, "candidate_grid.rds"))
+saveRDS(candidate_summary, file.path(output_dir, "candidate_summary.rds"))
+saveRDS(fold_results, file.path(output_dir, "fold_results.rds"))
+saveRDS(selected_configurations, file.path(output_dir, "selected_configurations.rds"))
+run_metadata <- list(dataset = dataset, reference_commit = "7c766633400609204ad7e33e5e615339b5fb767b",
+                     selection_sha256 = selection_sha256,
+                     tasks = nrow(tasks), candidates = nrow(candidate_summary),
+                     inner_fits = nrow(fold_results), selected = nrow(selected_configurations),
+                     max_epochs = 2000L, patience = 25L, min_delta = 1e-6,
+                     early_validation_fraction = 0.15,
+                     training_calls_in_render = 0L, outer_metrics_used = FALSE)
+saveRDS(run_metadata, file.path(output_dir, "run_metadata.rds"))
+knitr::kable(data.frame(Artifact = c("candidate_grid.rds", "candidate_summary.rds",
+                                      "fold_results.rds", "selected_configurations.rds",
+                                      "run_metadata.rds"),
+                         Records = c(nrow(candidate_grid), nrow(candidate_summary),
+                                     nrow(fold_results), nrow(selected_configurations), 1L)),
+             row.names = FALSE, caption = "Definitive tuning outputs")
+cat("E01H4_TUNING_RENDER_PASS_NO_TRAINING:", dataset, "\n")
+```
+
+The next module loads the selected hyperparameters and handles final epoch
+selection, final fitting and held-out prediction. The archived final refits
+already exist for every selected configuration; their integration is separate
+from this tuning tutorial.

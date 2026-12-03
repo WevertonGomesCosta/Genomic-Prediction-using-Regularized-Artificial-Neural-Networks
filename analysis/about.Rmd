@@ -11,6 +11,8 @@ output:
     toc_depth: 3
     toc_float: true
     code_download: true
+    pandoc_args:
+      - "--from=markdown+autolink_bare_uris+tex_math_single_backslash-native_divs"
 editor_options:
   chunk_output_type: console
 github-repo: WevertonGomesCosta/Genomic-Prediction-using-Regularized-Artificial-Neural-Networks
@@ -100,7 +102,7 @@ $$
 
 The sums include connection weights, not bias terms. L1 penalizes absolute weights and L2 penalizes squared weights; neither directly identifies causal markers or partitions genetic effects. Adam uses zero weight decay and dropout is disabled. All four variants use early stopping to select training duration, which can provide implicit regularization. ANN-0 therefore denotes absence of explicit L1/L2 penalties rather than absence of any regularizing mechanism.
 
-Within each outer task, architecture and learning rate are selected first with ANN-0 and shared by the penalized variants. The applicable penalty coefficients are then selected for each variant. The comparison concerns the fitted procedures under this shared structural selection rule, not isolated causal effects of the penalties. See [M04](simulated_data_ann.html) and [R04B](real_data_ann.html).
+Architecture, learning rate and applicable penalty coefficients are selected independently for each ANN variant within each outer task, using the union of evaluated candidates in [M04 tuning](simulated_data_ann_tuning.html) and [R04B tuning](real_data_ann_tuning.html). The [M04 ANN](simulated_data_ann.html) and [R04B ANN](real_data_ann.html) modules recover the corresponding final fits; comparisons concern complete tuned procedures, not isolated effects of penalties.
 
 ### Prediction and validation design
 
@@ -120,7 +122,7 @@ All seven procedures use the same outer-assessment individuals within each datas
 
 #### Hyperparameter selection and training duration
 
-ANN candidates are ranked by mean inner-assessment RMSE (smaller is better), followed by mean inner-assessment Pearson correlation (larger is better). Remaining ties are resolved by the ordered criteria documented in the ANN modules: number of trainable parameters, sum of penalty coefficients, learning rate and candidate identifier, in increasing order.
+ANN candidates are ranked by mean inner-assessment RMSE (smaller is better), then mean inner-assessment Pearson (larger is better), number of trainable parameters, sum of penalties, learning rate and the universal `TieBreakID` (the last four in increasing order). The unified set contains 80,786 task–configuration pairs and 323,144 internal fits, not a full factorial grid. The final selection contains 600 simulated and 300 real configurations.
 
 Early stopping during tuning monitors unpenalized validation MSE on a subset of the inner-analysis sample. After hyperparameter selection, training duration is selected within the outer-analysis sample using a separate early-validation subset. The network is reinitialized and fitted to all outer-analysis individuals for the selected number of epochs before predicting the outer-assessment individuals. The external responses are not used in either selection stage.
 
@@ -151,139 +153,58 @@ Model agreement is a separate question: predicted ranks are grouped into five qu
 
 #### Simulated genomic data
 
-In [M05 — Model comparison](simulated_data_comparison.html), GBLUP models
-achieved the most favorable means for all four primary metrics against
-known true genetic values in each of the six genetic scenarios. The table
-reports the descriptive leaders and their means across the 25 outer tasks
-within each scenario.
+GBLUP models lead all four primary metrics against true genetic values in each scenario. The table gives the best ANN and GBLUP mean Pearson, and the leading model for each error or rank metric. All means use the 25 outer splits.
 
-| Scenario | Leading model | Pearson | Spearman | RMSE | MAE |
-|:--|:--|--:|--:|--:|--:|
-| C1 | GBLUP-ADE | 0.732 | 0.737 | 1.326 | 1.078 |
-| C2 | GBLUP-ADE | 0.770 | 0.771 | 0.610 | 0.489 |
-| C3 | GBLUP-AD / ADE* | 0.813 | 0.806 | 0.407 | 0.323 |
-| C4 | GBLUP-AD | 0.859 | 0.850 | 0.302 | 0.240 |
-| C5 | GBLUP-AD | 0.869 | 0.857 | 0.233 | 0.189 |
-| C6 | GBLUP-AD | 0.914 | 0.907 | 0.168 | 0.136 |
+| Scenario | Best ANN Pearson | Best GBLUP Pearson | Best Spearman | Lowest RMSE | Lowest MAE |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| C1 | ANN-L1+L2; 0.7029 | GBLUP-ADE; 0.7324 | GBLUP-ADE | GBLUP-ADE | GBLUP-ADE |
+| C2 | ANN-0; 0.7450 | GBLUP-ADE; 0.7704 | GBLUP-ADE | GBLUP-ADE | GBLUP-ADE |
+| C3 | ANN-L1; 0.8009 | GBLUP-AD; 0.8129 | GBLUP-AD | GBLUP-AD | GBLUP-ADE |
+| C4 | ANN-L2; 0.8409 | GBLUP-AD; 0.8595 | GBLUP-AD | GBLUP-AD | GBLUP-AD |
+| C5 | ANN-0; 0.8540 | GBLUP-AD; 0.8695 | GBLUP-AD | GBLUP-AD | GBLUP-AD |
+| C6 | ANN-0; 0.8981 | GBLUP-AD; 0.9141 | GBLUP-AD | GBLUP-AD | GBLUP-AD |
 
-*In C3, GBLUP-AD leads Pearson, Spearman and RMSE, whereas GBLUP-ADE
-has the smallest MAE. The two MAE values round to the same value at
-three decimal places; the leader is identified using the stored precision.*
-
-GBLUP-ADE leads in C1 and C2, whereas GBLUP-AD leads most criteria
-from C3 to C6. Adding the additive-by-additive epistatic component
-does not consistently improve the descriptive predictive means relative
-to GBLUP-AD.
-
-For observed simulated phenotypes, the highest mean Pearson and lowest
-mean RMSE are obtained by GBLUP-ADE in C1 and C2, GBLUP-AD in C3,
-C4 and C6, and GBLUP-A in C5. Recovery of the true genetic signal and
-prediction of the observed phenotype are distinct objectives: the latter
-also reflects residual variation. These scenario-specific comparisons
-do not isolate the effects of QTL number, nominal heritability or genetic
-architecture, and no performance average across C1–C6 is used.
+For the complementary phenotype target, ANN-L2 has the largest mean Spearman in C3 (0.582280 versus 0.582120 for GBLUP-AD). The difference is small and descriptive. Recovery of genetic signal and phenotype prediction are distinct objectives. QTL number and nominal heritability vary together across scenarios; no effect of either is isolated and raw errors are not pooled across scenarios.
 
 #### Real Coffea arabica data
 
-In [R05 — Model comparison](real_data_comparison.html), GBLUP-A achieves
-the highest mean Pearson and Spearman correlations on common finite
-outer splits and the smallest mean RMSE for all three traits. It also
-has the smallest mean MAE for Cer and LP; GBLUP-AD leads MAE for BM.
+GBLUP-A leads mean Pearson and Spearman on common finite outer splits and mean RMSE for all three traits. ANN-L1 has the smallest MAE in LP. The table reports the descriptive leaders, with correlation counts shown separately from the 25 splits used for errors. Constant predictions remain in the error evaluation.
 
-| Trait | Common correlation splits | Pearson | Spearman | RMSE | MAE |
-|:--|--:|--:|--:|--:|--:|
-| Cer | 25 | 0.6303 | 0.6297 | 0.1615 | 0.1306 |
-| BM | 25 | 0.3062 | 0.2607 | 0.1445 | 0.1190 |
-| LP | 23 | 0.2073 | 0.2137 | 1.2385 | 0.9756 |
+| Trait | Common splits | Pearson | Spearman | RMSE | MAE |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| Cer | 25 | GBLUP-A; 0.6303 | GBLUP-A; 0.6297 | GBLUP-A; 0.1615 | GBLUP-A; 0.1306 |
+| BM | 25 | GBLUP-A; 0.3062 | GBLUP-A; 0.2607 | GBLUP-A; 0.1445 | GBLUP-AD; 0.1190 |
+| LP | 23 | GBLUP-A; 0.2073 | GBLUP-A; 0.2137 | GBLUP-A; 1.2385 | ANN-L1; 0.9678 |
 
-The table reports the descriptive leaders just identified. Error metrics
-use all 25 splits for each trait; for LP, the common finite correlation
-subset contains 23 splits. Constant predictions remain in the error
-evaluation. RMSE and MAE are expressed on the original trait scales and
-should not be compared directly across traits.
+All 12 matched ANN–GBLUP pairs favor GBLUP in each primary metric for Cer and BM. For LP, 4 mean Pearson contrasts, 3 Spearman contrasts and 6 MAE contrasts favor ANN; no RMSE contrast does. Pairwise finite correlation sets may differ from the seven-model common subset. Raw errors remain trait-specific.
 
-The matched ANN–GBLUP mean contrasts favor GBLUP for every pair and
-primary metric in Cer and BM. For LP, six correlation contrasts favor
-ANN relative to GBLUP-AD or GBLUP-ADE on 24 finite splits, while all
-matched error contrasts favor GBLUP. These pair-specific results use
-different eligible subsets from the seven-model common-split comparison.
+| Trait | Global Spearman | Lowest mean rank error | Top-20% recovery |
+| :-- | :-- | :-- | :-- |
+| Cer | GBLUP-A; 0.6425 | GBLUP-A; 36.40 | ANN-L1; 23/39 |
+| BM | ANN-0; 0.2703 | ANN-0; 53.84 | GBLUP-A; 11/39 |
+| LP | ANN-L1+L2; 0.2446 | ANN-L1; 53.71 | ANN-L2; 14/39 |
 
-Individual rankings after averaging the five OOF predictions per plant
-give a complementary result:
-
-| Trait | Highest global Spearman (model; value) | Smallest mean absolute rank error (model; positions) | Largest upper-group recovery (model; individuals) |
-|:--|:--|:--|:--|
-| Cer | GBLUP-A; 0.6425 | GBLUP-A; 36.40 | GBLUP-A, AD and ADE (tie); 22/39 |
-| BM | ANN-0; 0.2686 | ANN-0; 54.24 | ANN-0; 12/39 |
-| LP | ANN-L2; 0.2308 | ANN-L2; 54.27 | ANN-L1+L2; 13/39 |
-
-The ordering and upper-group recovery criteria favor ANN configurations
-for BM and LP, despite the higher common-split correlations and lower
-mean RMSE of GBLUP-A. The two evaluations use different units: outer
-splits and individuals after OOF aggregation, respectively.
-
-Linearly weighted kappa ranges from 0.7821 to 1.0000 for Cer,
-0.6603 to 0.9615 for BM, and 0.4359 to 0.9872 for LP. GBLUP-AD and
-GBLUP-ADE have the highest pairwise agreement in each trait, including
-identical quintile assignments in Cer. Agreement concerns predicted
-strata, not predictive accuracy against BLUPs.
+OOF ranking and upper-group recovery address individual ordering after averaging five held-out predictions, rather than the mean within-split association. ANN-L1 recovers 23 of the 39 highest Cer BLUPs versus 22 for each GBLUP structure. Weighted kappa ranges from 0.7885 to 1.0000 (Cer), 0.6667 to 0.9615 (BM), and 0.4359 to 0.9872 (LP). GBLUP-AD and GBLUP-ADE agree most closely. Agreement measures predicted strata, not predictive validity or realized selection gain.
 
 #### Explicit weight regularization
 
-In the simulations, L1 and L1+L2 improve the four primary genetic
-metrics relative to ANN-0 in C1. Differences between ANN variants are
-small in C2. In C3, L2 gives the highest ANN genetic correlations,
-whereas L1+L2 gives the lowest ANN genetic errors. L1 leads genetic
-error metrics in C4, L2 leads all four primary genetic metrics among
-ANNs in C5, and L1+L2 leads them in C6.
-
-For the real traits, the descriptive leaders among ANN variants are:
+The following leaders among ANN variants are descriptive, not model-selection rules.
 
 | Criterion | Cer | BM | LP |
-|:--|:--|:--|:--|
-| Mean Pearson (common splits) | ANN-L1+L2 | ANN-L1+L2 | ANN-L2 |
-| Mean Spearman (common splits) | ANN-L1+L2 | ANN-0 | ANN-L2 |
-| Mean RMSE | ANN-L1+L2 | ANN-L1+L2 | ANN-L1 |
+| :-- | :-- | :-- | :-- |
+| Mean Pearson (common splits) | ANN-L1+L2 | ANN-L1+L2 | ANN-L1+L2 |
+| Mean Spearman (common splits) | ANN-L1+L2 | ANN-0 | ANN-L1+L2 |
+| Mean RMSE | ANN-L1+L2 | ANN-L2 | ANN-L1 |
 | Mean MAE | ANN-L1+L2 | ANN-L2 | ANN-L1 |
-| Global Spearman | ANN-L1+L2 | ANN-0 | ANN-L2 |
-| Upper-group recovery | ANN-L1 | ANN-0 | ANN-L1+L2 |
+| Global Spearman | ANN-L1+L2 | ANN-0 | ANN-L1+L2 |
+| Mean absolute rank error | ANN-L1 | ANN-0 | ANN-L1 |
+| Upper-group recovery | ANN-L1 | ANN-0, ANN-L2 | ANN-L2 |
 
-The calibration results add another perspective. In the real data,
-GBLUP has the smallest absolute mean bias for each trait, whereas
-ANN-L1 for Cer and LP and ANN-L1+L2 for BM have mean slopes closest
-to one. A mean slope close to one does not imply good calibration
-on every split.
-
-The benefits of explicit penalties depend on scenario, trait and
-evaluation metric. These comparisons are conditional on selecting
-architecture and learning rate with ANN-0 and sharing them among the
-variants within each outer task. The applicable penalty coefficients
-are selected for each penalized variant. All four variants use early
-stopping; ANN-0 is the reference without explicit L1/L2 penalties.
+The clearest benefit of regularization for genetic-value Pearson is in C1. In real data, ANN-L1+L2 leads ANN mean Pearson for all three traits, but the most favorable errors and individual rankings depend on the trait. Bias and slope provide complementary calibration information; a mean slope near one does not ensure good calibration on every split. Architecture, learning rate and applicable penalties are selected independently for each variant; these comparisons do not identify isolated causal effects of penalties.
 
 #### Integrated scientific conclusions
 
-Under the evaluated cross-validation designs, GBLUP models provide the
-most favorable descriptive means for the four primary genetic metrics
-in each simulated scenario. GBLUP-A leads the common-split association
-metrics and mean RMSE for all three real traits, whereas individual
-ranking and upper-group recovery reveal complementary advantages of
-ANN configurations for BM and LP.
-
-No single explicit penalty configuration consistently leads all
-scenarios, traits and criteria. The results emphasize the distinction
-between predictive association, prediction error, calibration,
-individual ranking and agreement between models. The appropriate
-procedure depends on the evaluation objective and the population
-represented by the data.
-
-These findings are descriptive and conditional on the evaluated datasets,
-scenarios, validation designs and fitted procedures. They do not
-establish universal model superiority, isolated causal effects of
-regularization or realized genetic gain. The full results and figures
-are presented in [M05](simulated_data_comparison.html) and
-[R05](real_data_comparison.html).
-
+The unified search improves coverage of the candidate space, not necessarily held-out performance. GBLUP remains the strongest descriptive benchmark for genetic-signal recovery and common-split association and RMSE in the real data. Specific ANN benefits occur for phenotype Spearman in C3, MAE in LP, and individual rankings or upper-group recovery in real traits. The expanded domain was developed retrospectively on the same data and partitions: although each final selection uses only inner RMSE and tie-breakers, the results are not an independent external validation of the development process. Repeated folds are dependent, and real BLUPs were estimated before genomic cross-validation. Neither universal superiority, significance nor realized genetic gain follows from these comparisons. See [M05](simulated_data_comparison.html) and [R05](real_data_comparison.html).
 ### Interpretation of the evaluation criteria
 
 In the simulations, association with true genetic values measures recovery
@@ -312,7 +233,7 @@ torch environments. The [data documentation](https://github.com/WevertonGomesCos
 identifies the scientific references, input files and data-access
 instructions; the [output documentation](https://github.com/WevertonGomesCosta/Genomic-Prediction-using-Regularized-Artificial-Neural-Networks/blob/main/output/README.md)
 identifies the objects used in subsequent modules. The website in
-`docs/` is generated with workflowr.
+`docs/` is generated with workflowr. The 15 ANN dependencies can be restored from the [E01 release](https://github.com/WevertonGomesCosta/Genomic-Prediction-using-Regularized-Artificial-Neural-Networks/releases/tag/e01-unified-ann) following the repository README. The scientific record preserves the four experimental strategies separately from the unified tutorial.
 
 ### Contact
 
@@ -395,7 +316,7 @@ $$
 
 Os somatórios incluem os pesos das conexões, e não os termos de viés da rede. L1 penaliza os valores absolutos dos pesos e L2 penaliza seus quadrados; nenhuma das penalizações identifica diretamente marcadores causais ou particiona efeitos genéticos. O Adam utiliza weight decay igual a zero e o dropout está desativado. As quatro variantes utilizam early stopping para selecionar a duração do treinamento, o que pode proporcionar regularização implícita. Portanto, ANN-0 denota ausência de penalizações explícitas L1/L2, e não ausência de qualquer mecanismo de regularização.
 
-Dentro de cada tarefa externa, a arquitetura e a taxa de aprendizado são selecionadas inicialmente com a ANN-0 e compartilhadas pelas variantes penalizadas. Os coeficientes de penalização aplicáveis são então selecionados para cada variante. A comparação diz respeito aos procedimentos ajustados sob essa regra de seleção estrutural compartilhada, e não aos efeitos causais isolados das penalizações. Consulte [M04](simulated_data_ann.html) e [R04B](real_data_ann.html).
+A arquitetura, a taxa de aprendizado e as penalizações aplicáveis são selecionadas independentemente para cada variante ANN em cada tarefa externa, utilizando a união dos candidatos avaliados em [M04 tuning](simulated_data_ann_tuning.html) e [R04B tuning](real_data_ann_tuning.html). Os módulos [M04 ANN](simulated_data_ann.html) e [R04B ANN](real_data_ann.html) recuperam os ajustes finais correspondentes; as comparações dizem respeito aos procedimentos ajustados completos, não aos efeitos isolados das penalizações.
 
 ### Desenho preditivo e de validação
 
@@ -415,7 +336,7 @@ Os sete procedimentos utilizam os mesmos indivíduos de avaliação externa em c
 
 #### Seleção de hiperparâmetros e duração do treinamento
 
-Os candidatos ANN são ordenados pelo RMSE médio na avaliação interna (menor é melhor), seguido da correlação média de Pearson na avaliação interna (maior é melhor). Empates remanescentes são resolvidos pelos critérios ordenados documentados nos módulos ANN: número de parâmetros treináveis, soma dos coeficientes de penalização, taxa de aprendizado e identificador do candidato, em ordem crescente.
+Os candidatos ANN são ordenados pelo RMSE médio na avaliação interna (menor), Pearson médio interno (maior), número de parâmetros treináveis, soma das penalizações, taxa de aprendizado e `TieBreakID` universal (os quatro últimos em ordem crescente). A união contém 80.786 pares tarefa–configuração e 323.144 ajustes internos, não uma grade fatorial completa. São selecionadas 600 configurações simuladas e 300 reais.
 
 Durante a seleção de hiperparâmetros, o early stopping monitora o erro quadrático médio não penalizado em um subconjunto de validação reservado dentro da amostra de análise interna. Após a seleção dos hiperparâmetros, a duração do treinamento é determinada dentro da amostra de análise externa utilizando um subconjunto separado de validação para early stopping. A rede é reinicializada e ajustada com todos os indivíduos da análise externa pelo número de épocas selecionado, antes da predição dos indivíduos de avaliação externa. As respostas externas não participam de nenhuma das duas etapas de seleção.
 
@@ -446,150 +367,58 @@ A concordância entre modelos é uma questão distinta: os postos preditos são 
 
 #### Dados genômicos simulados
 
-No [M05 — Comparação dos modelos](simulated_data_comparison.html), os
-modelos GBLUP apresentaram as médias mais favoráveis nas quatro métricas
-principais em relação aos valores genéticos verdadeiros em cada um dos
-seis cenários genéticos. A tabela apresenta os líderes descritivos e
-suas médias nas 25 tarefas externas de cada cenário.
+Os GBLUPs lideram as quatro métricas principais em relação aos valores genéticos verdadeiros em cada cenário. A tabela apresenta o maior Pearson médio entre ANNs e GBLUPs e os modelos líderes nas demais métricas. Todas as médias utilizam os 25 folds externos.
 
-| Cenário | Modelo líder | Pearson | Spearman | RMSE | MAE |
-|:--|:--|--:|--:|--:|--:|
-| C1 | GBLUP-ADE | 0,732 | 0,737 | 1,326 | 1,078 |
-| C2 | GBLUP-ADE | 0,770 | 0,771 | 0,610 | 0,489 |
-| C3 | GBLUP-AD / ADE* | 0,813 | 0,806 | 0,407 | 0,323 |
-| C4 | GBLUP-AD | 0,859 | 0,850 | 0,302 | 0,240 |
-| C5 | GBLUP-AD | 0,869 | 0,857 | 0,233 | 0,189 |
-| C6 | GBLUP-AD | 0,914 | 0,907 | 0,168 | 0,136 |
+| Cenário | Maior Pearson ANN | Maior Pearson GBLUP | Maior Spearman | Menor RMSE | Menor MAE |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| C1 | ANN-L1+L2; 0.7029 | GBLUP-ADE; 0.7324 | GBLUP-ADE | GBLUP-ADE | GBLUP-ADE |
+| C2 | ANN-0; 0.7450 | GBLUP-ADE; 0.7704 | GBLUP-ADE | GBLUP-ADE | GBLUP-ADE |
+| C3 | ANN-L1; 0.8009 | GBLUP-AD; 0.8129 | GBLUP-AD | GBLUP-AD | GBLUP-ADE |
+| C4 | ANN-L2; 0.8409 | GBLUP-AD; 0.8595 | GBLUP-AD | GBLUP-AD | GBLUP-AD |
+| C5 | ANN-0; 0.8540 | GBLUP-AD; 0.8695 | GBLUP-AD | GBLUP-AD | GBLUP-AD |
+| C6 | ANN-0; 0.8981 | GBLUP-AD; 0.9141 | GBLUP-AD | GBLUP-AD | GBLUP-AD |
 
-*Em C3, o GBLUP-AD lidera Pearson, Spearman e RMSE, enquanto o
-GBLUP-ADE apresenta o menor MAE. Os dois valores de MAE coincidem
-quando arredondados a três casas decimais; o líder é identificado
-com a precisão armazenada.*
-
-O GBLUP-ADE lidera em C1 e C2, enquanto o GBLUP-AD lidera a maioria
-dos critérios de C3 a C6. A inclusão do componente epistático aditivo
-por aditivo não melhora consistentemente as médias preditivas descritivas
-em relação ao GBLUP-AD.
-
-Para os fenótipos simulados observados, a maior média de Pearson e o
-menor RMSE médio são obtidos pelo GBLUP-ADE em C1 e C2, pelo GBLUP-AD
-em C3, C4 e C6 e pelo GBLUP-A em C5. A recuperação do sinal genético
-verdadeiro e a predição do fenótipo observado são objetivos distintos:
-o segundo também reflete a variação residual. Essas comparações
-específicas por cenário não isolam os efeitos do número de QTL, da
-herdabilidade nominal ou da arquitetura genética, e não se utiliza
-uma média de desempenho entre C1–C6.
+Para o alvo fenotípico complementar, a ANN-L2 apresenta o maior Spearman médio em C3 (0,582280 contra 0,582120 do GBLUP-AD). A diferença é pequena e descritiva. Recuperação do sinal genético e predição fenotípica são objetivos distintos. O número de QTL e a herdabilidade nominal variam conjuntamente; não se isolam seus efeitos nem se agregam erros brutos entre cenários.
 
 #### Dados reais de Coffea arabica
 
-No [R05 — Comparação dos modelos](real_data_comparison.html), o GBLUP-A
-apresenta as maiores correlações médias de Pearson e Spearman nas
-partições externas finitas comuns e o menor RMSE médio para as três
-características. Também apresenta o menor MAE médio para Cer e LP;
-o GBLUP-AD lidera o MAE para BM.
+O GBLUP-A lidera Pearson e Spearman médios nos folds externos finitos comuns e RMSE médio nas três características. A ANN-L1 apresenta o menor MAE em LP. A tabela apresenta os líderes descritivos, com contagens de correlações separadas dos 25 folds utilizados para erros. Predições constantes permanecem na avaliação dos erros.
 
-| Característica | Partições comuns para correlações | Pearson | Spearman | RMSE | MAE |
-|:--|--:|--:|--:|--:|--:|
-| Cer | 25 | 0,6303 | 0,6297 | 0,1615 | 0,1306 |
-| BM | 25 | 0,3062 | 0,2607 | 0,1445 | 0,1190 |
-| LP | 23 | 0,2073 | 0,2137 | 1,2385 | 0,9756 |
+| Característica | Folds comuns | Pearson | Spearman | RMSE | MAE |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| Cer | 25 | GBLUP-A; 0.6303 | GBLUP-A; 0.6297 | GBLUP-A; 0.1615 | GBLUP-A; 0.1306 |
+| BM | 25 | GBLUP-A; 0.3062 | GBLUP-A; 0.2607 | GBLUP-A; 0.1445 | GBLUP-AD; 0.1190 |
+| LP | 23 | GBLUP-A; 0.2073 | GBLUP-A; 0.2137 | GBLUP-A; 1.2385 | ANN-L1; 0.9678 |
 
-A tabela apresenta os líderes descritivos identificados acima. As métricas
-de erro utilizam as 25 partições de cada característica; em LP, o
-subconjunto finito comum para correlações contém 23 partições. Predições
-constantes permanecem na avaliação dos erros. RMSE e MAE são expressos
-nas escalas originais das características e não devem ser comparados
-diretamente entre elas.
+Todos os 12 pares ANN–GBLUP favorecem GBLUP em cada métrica principal para Cer e BM. Em LP, 4 contrastes médios de Pearson, 3 de Spearman e 6 de MAE favorecem ANN; nenhum contraste de RMSE favorece ANN. Os conjuntos finitos pareados podem diferir do conjunto comum aos sete modelos. Os erros brutos são específicos de cada característica.
 
-Os contrastes médios pareados ANN–GBLUP favorecem os GBLUP para todos
-os pares e métricas principais em Cer e BM. Para LP, seis contrastes de
-correlação favorecem as ANN em relação ao GBLUP-AD ou GBLUP-ADE em
-24 partições finitas, enquanto todos os contrastes de erro favorecem os
-GBLUP. Esses resultados específicos por par utilizam subconjuntos
-elegíveis distintos da comparação nas partições comuns aos sete modelos.
+| Característica | Spearman global | Menor erro médio de classificação | Recuperação dos 20% superiores |
+| :-- | :-- | :-- | :-- |
+| Cer | GBLUP-A; 0.6425 | GBLUP-A; 36.40 | ANN-L1; 23/39 |
+| BM | ANN-0; 0.2703 | ANN-0; 53.84 | GBLUP-A; 11/39 |
+| LP | ANN-L1+L2; 0.2446 | ANN-L1; 53.71 | ANN-L2; 14/39 |
 
-As classificações individuais após a média das cinco predições OOF
-por planta apresentam um resultado complementar:
-
-| Característica | Maior Spearman global (modelo; valor) | Menor erro absoluto médio de postos (modelo; posições) | Maior recuperação do grupo superior (modelo; indivíduos) |
-|:--|:--|:--|:--|
-| Cer | GBLUP-A; 0,6425 | GBLUP-A; 36,40 | GBLUP-A, AD e ADE (empate); 22/39 |
-| BM | ANN-0; 0,2686 | ANN-0; 54,24 | ANN-0; 12/39 |
-| LP | ANN-L2; 0,2308 | ANN-L2; 54,27 | ANN-L1+L2; 13/39 |
-
-Os critérios de ordenação e recuperação do grupo superior favorecem
-configurações ANN para BM e LP, apesar das maiores correlações nas
-partições comuns e do menor RMSE médio do GBLUP-A. As duas avaliações
-utilizam unidades distintas: partições externas e indivíduos após
-a agregação OOF, respectivamente.
-
-O kappa com ponderação linear varia de 0,7821 a 1,0000 para Cer,
-de 0,6603 a 0,9615 para BM e de 0,4359 a 0,9872 para LP. O GBLUP-AD
-e o GBLUP-ADE apresentam a maior concordância pareada em cada
-característica, incluindo quintis idênticos em Cer. A concordância
-diz respeito aos estratos preditos, e não à qualidade preditiva em
-relação aos BLUPs.
+A classificação OOF e a recuperação do grupo superior avaliam a ordenação individual após a média das cinco predições, não a associação média dentro dos folds. A ANN-L1 recupera 23 dos 39 maiores BLUPs de Cer, contra 22 de cada GBLUP. O kappa ponderado varia de 0,7885 a 1,0000 (Cer), 0,6667 a 0,9615 (BM) e 0,4359 a 0,9872 (LP). GBLUP-AD e GBLUP-ADE apresentam a maior concordância. A concordância avalia estratos preditos, não validade preditiva ou ganho de seleção realizado.
 
 #### Regularização explícita dos pesos
 
-Nas simulações, L1 e L1+L2 melhoram as quatro métricas genéticas
-principais em relação à ANN-0 em C1. As diferenças entre variantes ANN
-são pequenas em C2. Em C3, L2 apresenta as maiores correlações genéticas
-entre as ANN, enquanto L1+L2 apresenta os menores erros genéticos.
-L1 lidera as métricas de erro genético em C4, L2 lidera as quatro
-métricas genéticas principais entre as ANN em C5 e L1+L2 as lidera em C6.
-
-Para as características reais, os líderes descritivos entre as
-variantes ANN são:
+Os seguintes líderes entre variantes ANN são descritivos, não regras de seleção de modelos.
 
 | Critério | Cer | BM | LP |
-|:--|:--|:--|:--|
-| Pearson médio (partições comuns) | ANN-L1+L2 | ANN-L1+L2 | ANN-L2 |
-| Spearman médio (partições comuns) | ANN-L1+L2 | ANN-0 | ANN-L2 |
-| RMSE médio | ANN-L1+L2 | ANN-L1+L2 | ANN-L1 |
+| :-- | :-- | :-- | :-- |
+| Pearson médio (folds comuns) | ANN-L1+L2 | ANN-L1+L2 | ANN-L1+L2 |
+| Spearman médio (folds comuns) | ANN-L1+L2 | ANN-0 | ANN-L1+L2 |
+| RMSE médio | ANN-L1+L2 | ANN-L2 | ANN-L1 |
 | MAE médio | ANN-L1+L2 | ANN-L2 | ANN-L1 |
-| Spearman global | ANN-L1+L2 | ANN-0 | ANN-L2 |
-| Recuperação do grupo superior | ANN-L1 | ANN-0 | ANN-L1+L2 |
+| Spearman global | ANN-L1+L2 | ANN-0 | ANN-L1+L2 |
+| Erro absoluto médio de classificação | ANN-L1 | ANN-0 | ANN-L1 |
+| Recuperação do grupo superior | ANN-L1 | ANN-0, ANN-L2 | ANN-L2 |
 
-Os resultados de calibração acrescentam outra perspectiva. Nos dados
-reais, os GBLUP apresentam o menor viés médio em valor absoluto para
-cada característica, enquanto ANN-L1 para Cer e LP e ANN-L1+L2 para
-BM apresentam inclinações médias mais próximas de um. Uma inclinação
-média próxima de um não implica boa calibração em todas as partições.
-
-Os benefícios das penalizações explícitas dependem do cenário, da
-característica e da métrica de avaliação. Essas comparações estão
-condicionadas à seleção da arquitetura e da taxa de aprendizado com a
-ANN-0 e ao seu compartilhamento entre as variantes dentro de cada
-tarefa externa. Os coeficientes de penalização aplicáveis são
-selecionados para cada variante penalizada. As quatro variantes
-utilizam early stopping; a ANN-0 é a referência sem penalizações
-explícitas L1/L2.
+O benefício mais evidente da regularização para Pearson dos valores genéticos ocorre em C1. Nos dados reais, a ANN-L1+L2 lidera Pearson médio entre ANNs nas três características, mas os erros e as classificações mais favoráveis dependem da característica. Viés e inclinação complementam a calibração; uma inclinação média próxima de um não garante boa calibração em cada fold. Arquitetura, taxa de aprendizado e penalizações aplicáveis são selecionadas independentemente para cada variante; as comparações não identificam efeitos causais isolados das penalizações.
 
 #### Conclusões científicas integradas
 
-Sob os desenhos de validação cruzada avaliados, os modelos GBLUP
-apresentam as médias descritivas mais favoráveis nas quatro métricas
-genéticas principais em cada cenário simulado. O GBLUP-A lidera
-as métricas de associação nas partições comuns e o RMSE médio
-para as três características reais, enquanto a classificação
-individual e a recuperação do grupo superior revelam vantagens
-complementares de configurações ANN para BM e LP.
-
-Nenhuma configuração de penalização explícita lidera consistentemente
-todos os cenários, características e critérios. Os resultados enfatizam
-a distinção entre associação preditiva, erro de predição, calibração,
-classificação individual e concordância entre modelos. O procedimento
-apropriado depende do objetivo da avaliação e da população representada
-pelos dados.
-
-Esses resultados são descritivos e condicionados aos conjuntos de dados,
-cenários, desenhos de validação e procedimentos ajustados. Não
-estabelecem superioridade universal de modelos, efeitos causais isolados
-da regularização ou ganho genético realizado. Os resultados completos
-e as figuras são apresentados no [M05](simulated_data_comparison.html)
-e no [R05](real_data_comparison.html).
-
+A busca unificada amplia a cobertura de candidatos, mas não garante melhor desempenho externo. Os GBLUPs permanecem como referência descritiva mais favorável na recuperação do sinal genético e na associação nos folds comuns e RMSE dos dados reais. Benefícios específicos das ANNs ocorrem em Spearman fenotípico em C3, MAE em LP e em critérios de classificação ou recuperação do grupo superior nos dados reais. O domínio ampliado foi desenvolvido retrospectivamente com os mesmos dados e partições: embora cada seleção definitiva utilize apenas RMSE interno e critérios de desempate, os resultados não constituem uma validação externa independente do processo de desenvolvimento. Os folds repetidos são dependentes e os BLUPs reais foram estimados antes da validação genômica. As comparações não estabelecem superioridade universal, significância ou ganho genético realizado. Consulte [M05](simulated_data_comparison.html) e [R05](real_data_comparison.html).
 ### Interpretação dos critérios de avaliação
 
 Nas simulações, a associação com os valores genéticos verdadeiros mede a
@@ -619,7 +448,7 @@ Pandoc e torch. A [documentação dos dados](https://github.com/WevertonGomesCos
 identifica as referências científicas, os arquivos de entrada e as
 orientações de acesso; a [documentação dos resultados](https://github.com/WevertonGomesCosta/Genomic-Prediction-using-Regularized-Artificial-Neural-Networks/blob/main/output/README.md)
 identifica os objetos utilizados nos módulos seguintes. O website em
-`docs/` é gerado com workflowr.
+`docs/` é gerado com workflowr. As 15 dependências das ANN podem ser restauradas a partir da [versão E01](https://github.com/WevertonGomesCosta/Genomic-Prediction-using-Regularized-Artificial-Neural-Networks/releases/tag/e01-unified-ann), conforme o README. O registro científico preserva as quatro estratégias experimentais separadamente do tutorial unificado.
 
 ### Contato
 

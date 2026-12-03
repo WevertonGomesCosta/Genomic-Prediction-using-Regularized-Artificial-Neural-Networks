@@ -11,75 +11,49 @@ output:
     toc_float: true
     code_download: true
     code_folding: show
+    pandoc_args:
+      - "--from=markdown+autolink_bare_uris+tex_math_single_backslash-native_divs"
 editor_options:
   chunk_output_type: console
 ---
 
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE,
+                      cache = FALSE, fig.align = "center", out.width = "100%")
+options(stringsAsFactors = FALSE)
+```
+
 ## 1. Purpose
 
-This module fits four feed-forward neural-network variants to the same six
-simulated scenarios and the same nested cross-validation procedure established in M02:
-`ANN_0`, `ANN_L1`, `ANN_L2`, and `ANN_L1_L2`.
+This module presents the final fitting and held-out evaluation of four
+feed-forward ANN variants: `ANN_0`, `ANN_L1`, `ANN_L2` and `ANN_L1_L2`.
+They share the marker inputs and validation partitions, but their selected
+architectures, learning rates and applicable weight penalties may differ.
 
-These labels identify **four regularization variants**, not four distinct
-network architectures. The architecture itself is selected from nine candidate
-hidden-layer configurations described in Sections 3.2 and 4.5. All four
-variants use the same architecture and learning rate within each outer task.
-
-The scientific separation is fixed throughout the module:
-
-- the **outer analysis set** contains 800 individuals and is the only source of
-  phenotype information used for tuning, epoch selection, and final fitting;
-- the **outer assessment set** contains 200 individuals whose genotypes can be
-  used to generate predictions; their observed phenotypes and true genetic
-  values are withheld until those predictions have already been computed;
-- the **four inner folds** are used only to select architecture, learning rate,
-  and applicable L1/L2 penalties inside the outer analysis set;
-- **true genetic values** do not participate in partition generation,
-  preprocessing, tuning, epoch selection, fitting, or prediction and are used
-  only for held-out evaluation.
-
-Architecture and learning rate are selected with `ANN_0` for each outer task and
-then held fixed across all four variants. The regularized variants subsequently
-tune only their applicable penalties. This creates a controlled comparison of
-regularization **conditional on the structure selected with ANN_0**; it does not
-claim that each regularized family would select the same structure under an
-independent architecture search.
-
-```{r setup, include=FALSE}
-knitr::opts_chunk$set(
-  echo = TRUE,
-  warning = FALSE,
-  message = FALSE,
-  cache = FALSE,
-  fig.align = "center",
-  out.width = "100%"
-)
-
-options(stringsAsFactors = FALSE)
-
-dir.create(
-  "output/simulated/ann/figures",
-  recursive = TRUE,
-  showWarnings = FALSE
-)
-```
+Hyperparameter tuning is computationally intensive and is conducted in a
+[separate analytical module](simulated_data_ann_tuning.html). The present module
+loads its selected configurations, retrieves the corresponding completed
+provisional fits and final refits, and evaluates their stored predictions.
+Routine rendering does not repeat the optimization or train any network.
+The selection uses internal assessment RMSE and fixed tie-breakers only;
+outer assessment responses are reserved for evaluation. The combined search
+was developed retrospectively, so these outer partitions are not a new
+independent validation of the entire search development process.
+The phenotypes are the tuning responses. The known true genetic values are
+used only to evaluate held-out predictions.
 
 ## 2. Packages and input data
 
+`knitr` formats tables, `ggplot2` and `ggthemes` produce figures, and
+`digest` checks the selection file. The real-data tables additionally use
+`kableExtra`. The torch backend is needed only for an independent replay.
+
 ### 2.1 Packages
 
-`knitr` formats the result tables; `ggplot2` and `ggthemes` provide the
-figures; and `future` manages independent training workers. The `torch`
-namespace implements the neural network. It is loaded only when model fitting
-is requested, including inside separate worker sessions, so an ordinary
-reader-focused build does not initialize a neural-network backend.
-
-```{r packages, warning=FALSE, message=FALSE}
+```{r packages}
 library(knitr)
 library(ggplot2)
 library(ggthemes)
-library(future)
 ```
 
 ### 2.2 Simulated data and nested validation
@@ -169,16 +143,14 @@ scenario definitions are used when comparing ANN with GBLUP in M05.
 
 ### 3.1 Regularization variants
 
-The four variants share a multilayer perceptron and differ only in their
-weight penalties. Bias terms are not penalized. Architecture and learning
-rate are selected with `ANN_0` first, and the same choices are used for all
-regularized variants within each outer task.
+The four variants share the multilayer perceptron formulation and differ in
+explicit weight penalties. Biases are not penalized. Each variant has its
+own selected architecture and learning rate within an outer task.
 
 L1 penalizes the absolute values of network weights and can favor sparse
 connections. L2 penalizes squared weights and discourages large weights.
-The combined variant uses both penalties. These choices change the
-optimization objective, not the number of input markers or the selected
-hidden-layer layout.
+The combined variant uses both penalties. These choices change the optimization objective. The marker inputs are
+shared, but the selected hidden-layer layout may differ between variants.
 
 ```{r ann-variants-and-controls, warning=FALSE, message=FALSE}
 # Identify the four models and display their regularization roles.
@@ -247,236 +219,13 @@ The final layer is linear because the response is continuous. Training minimizes
 `ANN_L2` uses only \(\lambda_2\), and `ANN_L1_L2` uses both. Adam is run with
 `weight_decay = 0`, so L2 enters only through the explicit penalty shown above.
 
-## 4. Optimization controls and search space
+## 4. Final fitting controls
 
-### 4.1 Fixed scientific parameters
+The final fitting stage uses the selected architecture and learning rate for
+each variant, a distinct provisional and final initialization, and no
+dropout. The full-batch Adam algorithm and explicit penalties are unchanged.
 
-The following constants are shared by all four ANN variants. The 2,000-epoch
-cap applies to inner tuning, whereas the 3,000-epoch cap applies to the
-separate selection of the final refitting length. Patience and minimum
-improvement define the early-stopping rule; neither limit demonstrates
-numerical convergence by itself.
-
-During epoch selection, early stopping monitors the mean squared error on
-a validation subset not used for weight updates. An improvement must reduce
-this error by more than `MIN_DELTA = 1e-6`; if no qualifying improvement
-occurs for `PATIENCE = 25` consecutive epochs, optimization stops and the
-best checkpoint is retained. `DROPOUT = 0` disables dropout, making the
-explicit L1/L2 penalties the regularization treatments compared here.
-
-```{r ann-optimization-parameters}
-# Define the random seed, early stopping, dropout and epoch ceilings.
-SEED_GLOBAL <- 20260821L
-MAX_EPOCHS <- 2000L
-PATIENCE <- 25L
-MIN_DELTA <- 1e-6
-EARLY_VALIDATION_FRACTION <- 0.15
-DROPOUT <- 0
-FINAL_EPOCH_MAX_EPOCHS <- 3000L
-```
-
-### 4.2 Fixed optimization controls
-
-The optimization controls are listed separately from the ANN model definitions.
-
-
-```{r ann-fixed-controls, warning=FALSE, message=FALSE}
-fixed_controls <- data.frame(
-  Control = c(
-    "Activation",
-    "Optimizer",
-    "Dropout",
-    "Maximum tuning epochs",
-    "Patience",
-    "Minimum improvement",
-    "Early-validation fraction",
-    "Maximum epoch-selection epochs"
-  ),
-  Value = c(
-    "ReLU",
-    "Adam",
-    DROPOUT,
-    MAX_EPOCHS,
-    PATIENCE,
-    MIN_DELTA,
-    EARLY_VALIDATION_FRACTION,
-    FINAL_EPOCH_MAX_EPOCHS
-  ),
-  stringsAsFactors = FALSE
-)
-
-
-fixed_controls |>
-  knitr::kable(
-    format = "html",
-    caption = "Fixed ANN optimization controls",
-    row.names = FALSE,
-    table.attr = 'class="table table-striped table-hover table-bordered"'
-  )
-```
-
-These caps limit optimization rather than certify numerical convergence.
-The final model is subsequently refitted for the selected `Best_epoch`, not
-necessarily for the maximum number of epochs.
-
-### 4.3 Execution settings and computing resources
-
-ANN training is computationally expensive and is disabled by default for
-ordinary website rendering. The execution switches, CPU/GPU selection and
-worker-allocation safeguards are implementation settings, not hyperparameters.
-They remain isolated from the visible scientific parameter definitions.
-
-The conditional branches in these hidden execution chunks select computing
-resources and prevent avoidable backend initialization; they do not choose
-validation individuals or model hyperparameters. Within training, conditionals
-retain checkpoints and implement the prespecified early-stopping rule.
-
-```{r ann-execution-switches, include=FALSE}
-RUN_ANN_TUNING <- identical(
-  Sys.getenv("RUN_ANN_TUNING", "0"),
-  "1"
-)
-RUN_ANN <- identical(
-  Sys.getenv("RUN_ANN", "0"),
-  "1"
-)
-
-ANN_FORCE <- identical(
-  Sys.getenv("ANN_FORCE", "0"),
-  "1"
-)
-
-ANN_RUNTIME_REQUIRED <- RUN_ANN_TUNING || RUN_ANN
-```
-
-```{r ann-computing-resources, include=FALSE}
-# Load torch only for an explicitly requested full ANN fit.
-if (ANN_RUNTIME_REQUIRED) {
-  suppressPackageStartupMessages(library(torch))
-}
-
-# Read the optional worker limit separately from scientific settings.
-ANN_WORKERS_REQUESTED <- suppressWarnings(
-  as.integer(Sys.getenv("ANN_WORKERS", "0"))
-)
-
-ANN_AVAILABLE_CORES <- max(
-  1L,
-  as.integer(parallelly::availableCores())
-)
-
-# Restrict CUDA contention across independent workers.
-ANN_CUDA_FOR_WORKERS <- ANN_RUNTIME_REQUIRED &&
-  tolower(Sys.getenv("ANN_DEVICE", "auto")) != "cpu" &&
-  torch::cuda_is_available()
-
-ANN_WORKERS <- if (
-  is.finite(ANN_WORKERS_REQUESTED) &&
-  ANN_WORKERS_REQUESTED > 0L
-) {
-  ANN_WORKERS_REQUESTED
-} else if (ANN_CUDA_FOR_WORKERS) {
-  1L
-} else {
-  min(4L, ANN_AVAILABLE_CORES)
-}
-
-if (ANN_RUNTIME_REQUIRED && ANN_WORKERS > ANN_AVAILABLE_CORES) {
-  warning(
-    "ANN_WORKERS exceeds the available CPU allocation."
-  )
-}
-
-if (ANN_CUDA_FOR_WORKERS && ANN_WORKERS > 1L) {
-  warning(
-    "Multiple ANN workers will share CUDA resources; ",
-    "monitor GPU memory usage."
-  )
-}
-
-```
-
-### 4.4 Model implementation and device selection
-
-The network definition and device selection below run only when a full ANN
-analysis is explicitly requested. Ordinary rendering uses the validated saved
-outputs instead. The `initialize` and `forward` methods are the
-network definition required by the `torch` API. This top-level definition
-illustrates the architecture and device selection; it is not called by the
-parallel task functions. Each tuning or final-fitting worker recreates the
-same model class in its own R session. Those repeated definitions are
-preserved to avoid changing worker initialization or the original scientific
-execution. The analysis does not use separate local helper functions for
-preprocessing, fitting, ranking, or metric calculation.
-
-```{r runtime-and-model, eval=ANN_RUNTIME_REQUIRED}
-# Choose the computing device without changing the ANN model.
-cuda_available <- torch::cuda_is_available()
-requested_device <- tolower(Sys.getenv("ANN_DEVICE", "auto"))
-
-ANN_DEVICE_LABEL <- if (requested_device == "cuda") {
-  "cuda"
-} else if (requested_device == "cpu") {
-  "cpu"
-} else if (cuda_available) {
-  "cuda"
-} else {
-  "cpu"
-}
-
-ANN_DEVICE <- torch::torch_device(ANN_DEVICE_LABEL)
-
-# Define the ReLU hidden layers and continuous linear output.
-TorchGenomicMLP <- torch::nn_module(
-  "TorchGenomicMLP",
-  initialize = function(input_dim, hidden_units) {
-    self$linears <- torch::nn_module_list()
-    previous <- as.integer(input_dim)
-
-    for (hidden in hidden_units) {
-      self$linears$append(
-        torch::nn_linear(
-          previous,
-          as.integer(hidden)
-        )
-      )
-      previous <- as.integer(hidden)
-    }
-
-    self$output <- torch::nn_linear(previous, 1L)
-  },
-  forward = function(x) {
-    for (layer_index in seq_len(length(self$linears))) {
-      x <- torch::nnf_relu(
-        self$linears[[layer_index]](x)
-      )
-    }
-    self$output(x)
-  }
-)
-```
-
-### 4.5 Prespecified tuning search space
-
-The architecture catalog is intentionally bounded. Architecture and learning
-rate are selected first with `ANN_0`; L1/L2 penalties are selected only after
-that shared structure has been fixed for the outer task.
-
-**Nine neural-network architectures are tested:**
-
-- **One hidden layer:** `2`, `4`, `8`, `16`, or `32` neurons (five architectures).
-- **Two hidden layers:** `8-4`, `16-8`, `32-16`, or `64-32` neurons in the
-  first and second layers, respectively (four architectures).
-
-For example, `64-32` denotes **4,010 inputs → 64 ReLU neurons → 32 ReLU
-neurons → one linear prediction**. Thus, `64-32` is one architectural
-candidate rather than a distinct regularization method. All nine
-architectures use the same input markers and differ in their hidden-layer
-widths and depths; the four ANN variants describe the penalties applied
-to the selected architecture.
-
-```{r search-space}
-# Specify the bounded architecture, learning-rate and penalty grids.
+```{r architectures}
 ARCHITECTURES <- list(
   `2` = c(2L),
   `4` = c(4L),
@@ -488,1723 +237,115 @@ ARCHITECTURES <- list(
   `32-16` = c(32L, 16L),
   `64-32` = c(64L, 32L)
 )
-
-LEARNING_RATES <- c(
-  1.25e-4,
-  2.5e-4,
-  5e-4,
-  1e-3
-)
-
-L1_VALUES <- c(
-  1e-5,
-  1e-4,
-  1e-3,
-  1e-2,
-  3e-2,
-  1e-1
-)
-
-L2_VALUES <- c(
-  1e-5,
-  1e-4,
-  1e-3,
-  1e-2
-)
-
-L1_L2_GRID <- expand.grid(
-  L1 = L1_VALUES,
-  L2 = L2_VALUES,
-  KEEP.OUT.ATTRS = FALSE,
-  stringsAsFactors = FALSE
-)
-
 ```
 
-The four tested **learning rates** are `0.000125`, `0.00025`, `0.0005`,
-and `0.001`; they control the step size of the Adam optimizer. The six
-positive **L1 coefficients** are `1e-5`, `1e-4`, `1e-3`, `1e-2`, `3e-2`,
-and `1e-1`; the four positive **L2 coefficients** are `1e-5`, `1e-4`,
-`1e-3`, and `1e-2`. The joint L1/L2 search evaluates all 24 pairs of
-these coefficients. The optimizer's own weight decay remains zero:
-regularization is added explicitly to the loss function in Section 3.2.
+## 5. Optimization controls and computation
 
-The architecture-learning-rate grid is evaluated for `ANN_0` first. Each
-regularized ANN subsequently uses the shared structure while searching only
-its applicable L1, L2, or joint L1/L2 coefficients. The grids below count
-the candidate configurations; they do not run the models.
+The final epoch selection uses the same stopping rule as the inner fits,
+with a 3,000-epoch ceiling. Fixed random streams separate the provisional
+and final initializations. No new fitting is performed in this document.
 
-
-```{r candidate-grids}
-# Build the shared ANN_0 search and the model-specific penalty searches.
-structure_grid <- expand.grid(
-  Architecture = names(ARCHITECTURES),
-  Learning_rate = LEARNING_RATES,
-  KEEP.OUT.ATTRS = FALSE,
-  stringsAsFactors = FALSE
-)
-structure_grid$Model <- "ANN_0"
-structure_grid$L1 <- 0
-structure_grid$L2 <- 0
-
-l1_grid <- data.frame(
-  Model = "ANN_L1",
-  L1 = L1_VALUES,
-  L2 = 0,
-  stringsAsFactors = FALSE
-)
-
-l2_grid <- data.frame(
-  Model = "ANN_L2",
-  L1 = 0,
-  L2 = L2_VALUES,
-  stringsAsFactors = FALSE
-)
-
-l1l2_grid <- data.frame(
-  Model = "ANN_L1_L2",
-  L1 = L1_L2_GRID$L1,
-  L2 = L1_L2_GRID$L2,
-  stringsAsFactors = FALSE
-)
-
+```{r final-controls}
+SEED_GLOBAL <- 20260821L
+knitr::kable(data.frame(Control = c("Maximum epochs", "Patience", "Minimum improvement", "Early-validation fraction"),
+                         Value = c("3000", "25", "0.000001", "0.15")),
+             row.names = FALSE, caption = "Final epoch selection controls")
 ```
 
-The next table counts the architecture and penalty combinations and their
-corresponding inner-fold fitting workload.
-
-```{r candidate-search-summary}
-# Quantify configurations and inner fits required at each tuning stage.
-search_summary <- data.frame(
-  Stage = c(
-    "Architecture + learning rate with ANN_0",
-    "ANN_L1 penalty",
-    "ANN_L2 penalty",
-    "ANN_L1_L2 penalties"
-  ),
-  Candidates = c(
-    nrow(structure_grid),
-    nrow(l1_grid),
-    nrow(l2_grid),
-    nrow(l1l2_grid)
-  ),
-  Inner_fits_per_outer_task = 4L * c(
-    nrow(structure_grid),
-    nrow(l1_grid),
-    nrow(l2_grid),
-    nrow(l1l2_grid)
-  ),
-  stringsAsFactors = FALSE
-)
-
-
-search_summary |>
-  knitr::kable(
-    format = "html",
-    caption = "Prespecified ANN tuning search",
-    row.names = FALSE,
-    table.attr = 'class="table table-striped table-hover table-bordered"'
-  )
-
-```
-
-The following totals add the candidate configurations across the four tuning
-stages and multiply that total by the four inner folds. They describe the
-planned workload for one outer task; calculating them does not fit an ANN.
-
-```{r candidate-search-totals}
-CANDIDATES_PER_TASK <- sum(search_summary$Candidates)
-INNER_FITS_PER_TASK <- 4L * CANDIDATES_PER_TASK
-```
-
-The search contains **70 candidate configurations per outer task**: 36
-architecture-learning-rate combinations, 6 L1 values, 4 L2 values, and 24
-positive L1-L2 pairs. With four inner folds, that yields **280 candidate-fold
-fits per outer task** and **42,000 inner fits across the 150 scenario-by-split
-outer tasks**.
-
-Selection of `64-32` or another boundary value is interpreted descriptively as
-boundary occupancy of this prespecified search space. It does not trigger a
-post-hoc enlargement of the search.
-
-## 5. Nested tuning and candidate ranking
-
-### 5.1 Inner fitting and preprocessing
-
-For every inner fold, the 600 inner-analysis individuals are split again only
-for optimization: 15% form an early-validation subset and the remainder form the
-fitting subset. This gives **510 fitting individuals**, **90 early-validation
-individuals**, and **200 separate inner-assessment individuals** per inner
-fold. The early-validation subset guides stopping; only the inner-assessment
-phenotypes measure candidate performance for hyperparameter selection.
-The 200 inner-assessment genotypes can be standardized using the fitting-only
-transformations to generate predictions; their phenotypes are not used for
-optimization or early stopping and are compared with predictions only after
-the selected checkpoint has been restored.
-
-Marker means, marker standard deviations, phenotype mean, and phenotype standard
-deviation are estimated **only from the current fitting subset**. Those fitted
-transformations are then applied unchanged to the early-validation and
-inner-assessment observations. Markers with fitting-set standard deviation below
-`1e-8` receive unit scale to avoid division by zero.
-
-```{r tuning-paths, include=FALSE}
-SELECTED_RDS <- "output/simulated/ann/tuning/simulated_ann_tuning_selected_configurations.rds"
-CANDIDATE_RDS <- "output/simulated/ann/tuning/simulated_ann_tuning_candidate_summary.rds"
-FOLD_RDS <- "output/simulated/ann/tuning/simulated_ann_tuning_fold_results.rds"
-RUN_RDS <- "output/simulated/ann/tuning/simulated_ann_tuning_run_metadata.rds"
-MANIFEST_RDS <- "output/simulated/ann/tuning/simulated_ann_tuning_manifest.rds"
-
-SELECTED_CSV <- "output/simulated/ann/tuning/simulated_ann_tuning_selected_configurations.csv"
-CANDIDATE_CSV <- "output/simulated/ann/tuning/simulated_ann_tuning_candidate_summary.csv"
-FOLD_CSV <- "output/simulated/ann/tuning/simulated_ann_tuning_fold_results.csv"
-MANIFEST_CSV <- "output/simulated/ann/tuning/simulated_ann_tuning_manifest.csv"
-
-FINAL_RESULTS_RDS <- "output/simulated/ann/final/simulated_ann_results.rds"
-FINAL_PREDICTIONS_RDS <- "output/simulated/ann/final/simulated_ann_predictions.rds"
-FINAL_EPOCH_RDS <- "output/simulated/ann/final/simulated_ann_epoch_selection.rds"
-FINAL_RUN_RDS <- "output/simulated/ann/final/simulated_ann_run_metadata.rds"
-
-FINAL_RESULTS_CSV <- "output/simulated/ann/final/simulated_ann_results.csv"
-FINAL_PREDICTIONS_CSV <- "output/simulated/ann/final/simulated_ann_predictions.csv"
-FINAL_EPOCH_CSV <- "output/simulated/ann/final/simulated_ann_epoch_selection.csv"
-
-TUNING_V1_COMPATIBILITY_TOKEN <- 2000L
-ANN_TUNING_CONFIG_ID <- paste(
-  "ANN_TUNING_CANONICAL_V2",
-  paste(names(ARCHITECTURES), collapse = "-"),
-  paste(LEARNING_RATES, collapse = "-"),
-  paste(L1_VALUES, collapse = "-"),
-  paste(L2_VALUES, collapse = "-"),
-  MAX_EPOCHS,
-  PATIENCE,
-  MIN_DELTA,
-  EARLY_VALIDATION_FRACTION,
-  TUNING_V1_COMPATIBILITY_TOKEN,
-  sep = "__"
-)
-
-FINAL_CONFIG_ID <- paste0(
-  "ANN_FINAL_CANONICAL_V3__FROM__",
-  ANN_TUNING_CONFIG_ID,
-  "__FINAL_EPOCH_CAP_",
-  FINAL_EPOCH_MAX_EPOCHS,
-  "__BEST_EPOCH_REFIT"
-)
-```
-
-For each of the six scenarios, the outer-split identifiers define 25 tuning
-tasks. The following setup reproduces the canonical task order and initializes
-their independently resumable checkpoint records.
-
-```{r tuning-task-setup, eval=RUN_ANN_TUNING}
-# Construct the common scenario-by-outer-split tuning task identifiers.
-dir.create(
-  "output/simulated/ann/tuning",
-  recursive = TRUE,
-  showWarnings = FALSE
-)
-
-TUNING_CHECKPOINT_DIR <- ".local/checkpoints/simulated/ann/tuning"
-
-dir.create(
-  TUNING_CHECKPOINT_DIR,
-  recursive = TRUE,
-  showWarnings = FALSE
-)
-
-outer_map <- unique(
-  cv$outer_assignments[
-    , c("Repetition", "OuterFold", "SplitID")
-  ]
-)
-outer_map <- outer_map[
-  order(outer_map$Repetition, outer_map$OuterFold),
-  ,
-  drop = FALSE
-]
-
-task_table <- merge(
-  data.frame(
-    Scenario = scenario_names,
-    stringsAsFactors = FALSE
-  ),
-  outer_map,
-  by = NULL
-)
-task_table <- task_table[
-  order(
-    match(task_table$Scenario, scenario_names),
-    task_table$Repetition,
-    task_table$OuterFold
-  ),
-  ,
-  drop = FALSE
-]
-task_table$Fold <- task_table$OuterFold
-task_table$TaskID <- paste(
-  task_table$Scenario,
-  task_table$SplitID,
-  sep = "_"
-)
-rownames(task_table) <- NULL
-
-selected_task_rows <- vector("list", nrow(task_table))
-candidate_task_rows <- vector("list", nrow(task_table))
-fold_task_rows <- vector("list", nrow(task_table))
-task_seconds <- numeric(nrow(task_table))
-
-run_start <- proc.time()[["elapsed"]]
-```
-
-Candidate selection follows the same hierarchy in the `ANN_0` structure search
-and in each subsequent regularization search: lowest mean inner-assessment
-RMSE, then highest mean inner-assessment Pearson correlation, followed by fewer
-network parameters, smaller total penalty, smaller learning rate and candidate
-identifier. These are ordered tie-breakers, not a weighted combination of
-metrics. Section 5.2 records the full ranking rule after the implementation.
-
-The complete tuning function is kept as one executable unit because it
-runs inside each independent worker. To follow the code, locate these stages
-in order:
-
-1. **Inner preprocessing:** create fitting and early-validation subsets and
-   estimate scaling parameters using only inner-analysis observations.
-2. **ANN_0 search:** evaluate the 36 architecture-and-learning-rate choices
-   across the four inner-assessment folds.
-3. **Regularization search:** hold the selected architecture and learning rate
-   fixed while comparing L1, L2 and joint L1/L2 penalties in the same folds.
-4. **Selection and persistence:** rank candidates and save configuration and
-   fold diagnostics without accessing the outer-assessment targets.
-
-Comments inside the function identify these stages without changing the
-function scope. The outer-assessment phenotypes and true genetic values are
-not used in tuning. The complete function is shown below, like the other
-scientific code blocks in this tutorial.
-
-```{r tuning-model-fitting, eval=RUN_ANN_TUNING}
-# Tuning is organized by outer task; only inner folds are used for selection.
-run_simulated_ann_tuning_task <- function(task_index) {
-  suppressPackageStartupMessages(
-    library(torch)
-  )
-
-  # Select a worker-specific device when multiple GPUs are available.
-  worker_device_label <- ANN_DEVICE_LABEL
-
-  if (
-    identical(
-      ANN_DEVICE_LABEL,
-      "cuda"
-    )
-  ) {
-    gpu_count <- torch::cuda_device_count()
-
-    if (
-      is.finite(gpu_count) &&
-      gpu_count > 1L
-    ) {
-      worker_device_label <- paste0(
-        "cuda:",
-        (
-          task_index -
-          1L
-        ) %%
-          gpu_count
-      )
-    }
-  }
-
-  ANN_DEVICE <- torch::torch_device(
-    worker_device_label
-  )
-
-  # Recreate the model class inside this independent worker session.
-  TorchGenomicMLP <- torch::nn_module(
-    "TorchGenomicMLP",
-    initialize = function(input_dim, hidden_units) {
-      self$linears <- torch::nn_module_list()
-      previous <- as.integer(input_dim)
-
-      for (hidden in hidden_units) {
-        self$linears$append(
-          torch::nn_linear(
-            previous,
-            as.integer(hidden)
-          )
-        )
-        previous <- as.integer(hidden)
-      }
-
-      self$output <- torch::nn_linear(
-        previous,
-        1L
-      )
-    },
-    forward = function(x) {
-      for (layer_index in seq_len(length(self$linears))) {
-        x <- torch::nnf_relu(
-          self$linears[[layer_index]](x)
-        )
-      }
-      self$output(x)
-    }
-  )
-
-  # Identify the current scenario, split and task-specific checkpoint.
-  task <- task_table[task_index, , drop = FALSE]
-
-  safe_task_id <- gsub(
-    "[^A-Za-z0-9_-]",
-    "_",
-    task$TaskID
-  )
-
-  checkpoint_path <- file.path(
-    TUNING_CHECKPOINT_DIR,
-    paste0(
-      safe_task_id,
-      ".rds"
-    )
-  )
-
-  # Resume only from a compatible checkpoint for this exact task.
-  if (
-    file.exists(checkpoint_path) &&
-    !ANN_FORCE
-  ) {
-    old_checkpoint <- tryCatch(
-      readRDS(checkpoint_path),
-      error = function(e) NULL
-    )
-
-    if (
-      !is.null(old_checkpoint) &&
-      identical(
-        old_checkpoint$config_id,
-        ANN_TUNING_CONFIG_ID
-      ) &&
-      identical(
-        old_checkpoint$task_id,
-        task$TaskID
-      )
-    ) {
-      return(old_checkpoint)
-    }
-  }
-  # Obtain the four inner partitions for the current outer task.
-  scenario_index <- match(task$Scenario, scenario_names)
-  inner <- cv$inner_splits[[task$SplitID]]
-  task_start <- proc.time()[["elapsed"]]
-
-  bundles <- vector("list", 4L)
-
-  # Build fitting, early-validation and held-out inner-assessment data.
-  for (inner_fold in 1:4) {
-    inner_split <- inner[[paste0("I", inner_fold)]]
-
-    validation_seed <-
-      SEED_GLOBAL +
-      scenario_index * 1000000L +
-      task$Repetition * 10000L +
-      task$OuterFold * 1000L +
-      inner_fold * 10L
-
-    set.seed(validation_seed)
-    n_validation <- as.integer(
-      round(
-        length(inner_split$analysis_ids) *
-        EARLY_VALIDATION_FRACTION
-      )
-    )
-    validation_ids <- sort(
-      sample(
-        inner_split$analysis_ids,
-        n_validation,
-        replace = FALSE
-      )
-    )
-    fit_ids <- sort(
-      setdiff(
-        inner_split$analysis_ids,
-        validation_ids
-      )
-    )
-
-    fit_index <- match(fit_ids, ids)
-    validation_index <- match(validation_ids, ids)
-    assessment_index <- match(
-      inner_split$assessment_ids,
-      ids
-    )
-
-    # Estimate marker normalization using fitting individuals only.
-    x_center <- colMeans(
-      geno[fit_index, , drop = FALSE]
-    )
-    x_scale <- apply(
-      geno[fit_index, , drop = FALSE],
-      2,
-      sd
-    )
-    zero_variance <- x_scale < 1e-8
-    x_scale[zero_variance] <- 1
-
-    # Use fitting responses only to determine phenotype scaling.
-    y_center <- mean(
-      phenotype[fit_index, scenario_index]
-    )
-    y_scale <- max(
-      sd(phenotype[fit_index, scenario_index]),
-      1e-8
-    )
-
-    x_fit <- sweep(
-      sweep(
-        geno[fit_index, , drop = FALSE],
-        2,
-        x_center,
-        "-"
-      ),
-      2,
-      x_scale,
-      "/"
-    )
-    x_validation <- sweep(
-      sweep(
-        geno[validation_index, , drop = FALSE],
-        2,
-        x_center,
-        "-"
-      ),
-      2,
-      x_scale,
-      "/"
-    )
-    x_assessment <- sweep(
-      sweep(
-        geno[assessment_index, , drop = FALSE],
-        2,
-        x_center,
-        "-"
-      ),
-      2,
-      x_scale,
-      "/"
-    )
-
-    y_fit <-
-      (phenotype[fit_index, scenario_index] - y_center) /
-      y_scale
-    y_validation <-
-      (phenotype[validation_index, scenario_index] - y_center) /
-      y_scale
-
-    bundles[[inner_fold]] <- list(
-      x_fit = x_fit,
-      x_validation = x_validation,
-      x_assessment = x_assessment,
-      y_fit = y_fit,
-      y_validation = y_validation,
-      y_assessment = phenotype[
-        assessment_index,
-        scenario_index
-      ],
-      y_center = y_center,
-      y_scale = y_scale,
-      zero_variance_markers = sum(zero_variance)
-    )
-  }
-
-  base_seed <-
-    SEED_GLOBAL +
-    scenario_index * 10000000L +
-    task$Repetition * 100000L +
-    task$OuterFold * 10000L
-
-  structure_summary_rows <- vector(
-    "list",
-    nrow(structure_grid)
-  )
-  structure_fold_rows <- vector(
-    "list",
-    nrow(structure_grid)
-  )
-
-  # Search 36 architectures and learning rates with the unregularized ANN.
-  for (candidate_index in seq_len(nrow(structure_grid))) {
-    candidate <- structure_grid[
-      candidate_index,
-      ,
-      drop = FALSE
-    ]
-
-    fold_rows <- vector("list", 4L)
-
-    # Fit each candidate using only its current fitting subset.
-    for (inner_fold in 1:4) {
-      bundle <- bundles[[inner_fold]]
-      fit_seed <- base_seed + 1000000L + inner_fold
-
-      set.seed(as.integer(fit_seed))
-      torch::torch_manual_seed(as.integer(fit_seed))
-
-      x_fit_tensor <- torch::torch_tensor(
-        bundle$x_fit,
-        dtype = torch::torch_float()
-      )$to(device = ANN_DEVICE)
-      y_fit_tensor <- torch::torch_tensor(
-        matrix(bundle$y_fit, ncol = 1),
-        dtype = torch::torch_float()
-      )$to(device = ANN_DEVICE)
-      x_validation_tensor <- torch::torch_tensor(
-        bundle$x_validation,
-        dtype = torch::torch_float()
-      )$to(device = ANN_DEVICE)
-      y_validation_tensor <- torch::torch_tensor(
-        matrix(bundle$y_validation, ncol = 1),
-        dtype = torch::torch_float()
-      )$to(device = ANN_DEVICE)
-      x_assessment_tensor <- torch::torch_tensor(
-        bundle$x_assessment,
-        dtype = torch::torch_float()
-      )$to(device = ANN_DEVICE)
-
-      # Initialize the network anew for each candidate and inner fold.
-      model <- TorchGenomicMLP(
-        ncol(bundle$x_fit),
-        ARCHITECTURES[[candidate$Architecture]]
-      )$to(device = ANN_DEVICE)
-
-      # Avoid implicit weight decay: L1 and L2 are added explicitly.
-      optimizer <- torch::optim_adam(
-        params = model$parameters,
-        lr = candidate$Learning_rate,
-        weight_decay = 0
-      )
-
-      best_validation_loss <- Inf
-      checkpoint_epoch <- 1L
-      state <- model$state_dict()
-      checkpoint_state <- state
-      for (state_name in names(state)) {
-        checkpoint_state[[state_name]] <-
-          state[[state_name]]$detach()$clone()
-      }
-      stale_epochs <- 0L
-      last_epoch <- 0L
-      stopped_by_patience <- FALSE
-
-      if (ANN_DEVICE_LABEL == "cuda") {
-        torch::cuda_synchronize()
-      }
-      fit_start <- proc.time()[["elapsed"]]
-
-      # Optimize until early stopping or the 2,000-epoch upper limit.
-      for (epoch in seq_len(MAX_EPOCHS)) {
-        last_epoch <- epoch
-        model$train()
-        optimizer$zero_grad()
-
-        prediction <- model(x_fit_tensor)
-        penalty_l1 <- prediction$sum() * 0
-        penalty_l2 <- prediction$sum() * 0
-
-        for (layer_index in seq_len(length(model$linears))) {
-          weight <- model$linears[[layer_index]]$weight
-          penalty_l1 <- penalty_l1 + weight$abs()$sum()
-          penalty_l2 <- penalty_l2 + weight$pow(2)$sum()
-        }
-        weight <- model$output$weight
-        penalty_l1 <- penalty_l1 + weight$abs()$sum()
-        penalty_l2 <- penalty_l2 + weight$pow(2)$sum()
-
-        # Optimize prediction MSE plus the candidate weight penalties.
-        loss <-
-          torch::nnf_mse_loss(
-            prediction,
-            y_fit_tensor
-          ) +
-          candidate$L1 * penalty_l1 +
-          (candidate$L2 / 2) * penalty_l2
-
-        loss$backward()
-        optimizer$step()
-
-        model$eval()
-        validation_loss <- torch::with_no_grad({
-          torch::nnf_mse_loss(
-            model(x_validation_tensor),
-            y_validation_tensor
-          )
-        })
-        validation_value <- as.numeric(
-          validation_loss$to(
-            device = torch::torch_device("cpu")
-          )
-        )
-
-        # Update the checkpoint only when validation improves enough.
-        improved <-
-          validation_value <
-          best_validation_loss - MIN_DELTA
-
-        if (improved) {
-          best_validation_loss <- validation_value
-          checkpoint_epoch <- epoch
-          state <- model$state_dict()
-          checkpoint_state <- state
-          for (state_name in names(state)) {
-            checkpoint_state[[state_name]] <-
-              state[[state_name]]$detach()$clone()
-          }
-          stale_epochs <- 0L
-        } else {
-          stale_epochs <- stale_epochs + 1L
-        }
-
-        if (stale_epochs >= PATIENCE) {
-          stopped_by_patience <- TRUE
-          break
-        }
-      }
-
-      if (ANN_DEVICE_LABEL == "cuda") {
-        torch::cuda_synchronize()
-      }
-      fit_seconds <-
-        proc.time()[["elapsed"]] - fit_start
-
-      # Restore the early-stopping checkpoint before held-out evaluation.
-      model$load_state_dict(checkpoint_state)
-      model$eval()
-
-      prediction_start <- proc.time()[["elapsed"]]
-      prediction_scaled <- torch::with_no_grad({
-        as.numeric(
-          model(x_assessment_tensor)$to(
-            device = torch::torch_device("cpu")
-          )
-        )
-      })
-      prediction_seconds <-
-        proc.time()[["elapsed"]] - prediction_start
-
-      prediction_assessment <-
-        prediction_scaled * bundle$y_scale +
-        bundle$y_center
-      observed_assessment <- bundle$y_assessment
-
-      # Evaluate the restored checkpoint on the untouched inner fold.
-      fold_rows[[inner_fold]] <- data.frame(
-        Model = "ANN_0",
-        CandidateID = candidate_index,
-        Architecture = candidate$Architecture,
-        Learning_rate = candidate$Learning_rate,
-        L1 = 0,
-        L2 = 0,
-        InnerFold = inner_fold,
-        RMSE = sqrt(
-          mean(
-            (prediction_assessment - observed_assessment)^2
-          )
-        ),
-        Pearson = cor(
-          prediction_assessment,
-          observed_assessment,
-          method = "pearson"
-        ),
-        EarlyStop_epoch = as.integer(checkpoint_epoch),
-        Last_epoch = as.integer(last_epoch),
-        Stopped_by_patience = stopped_by_patience,
-        Hit_epoch_ceiling =
-          last_epoch >= MAX_EPOCHS &&
-          !stopped_by_patience,
-        Fit_seconds = fit_seconds,
-        Prediction_seconds = prediction_seconds,
-        Status = "ok",
-        Error = NA_character_,
-        stringsAsFactors = FALSE
-      )
-    }
-
-    folds <- do.call(rbind, fold_rows)
-    hidden <- ARCHITECTURES[[candidate$Architecture]]
-    network_inputs <- c(ncol(geno), hidden)
-    network_outputs <- c(hidden, 1L)
-
-    structure_summary_rows[[candidate_index]] <- data.frame(
-      Model = "ANN_0",
-      CandidateID = candidate_index,
-      Architecture = candidate$Architecture,
-      Learning_rate = candidate$Learning_rate,
-      L1 = 0,
-      L2 = 0,
-      Inner_folds_ok = 4L,
-      Mean_RMSE = mean(folds$RMSE),
-      Mean_Pearson = mean(folds$Pearson),
-      Median_EarlyStop_epoch = median(folds$EarlyStop_epoch),
-      Max_Last_epoch = max(folds$Last_epoch),
-      N_epoch_ceiling = sum(folds$Hit_epoch_ceiling),
-      Parameters = sum(
-        network_inputs * network_outputs +
-        network_outputs
-      ),
-      Penalty = 0,
-      Status = "ok",
-      stringsAsFactors = FALSE
-    )
-
-    structure_fold_rows[[candidate_index]] <- folds
-  }
-
-  # Aggregate and rank the inner-fold results for the ANN_0 grid.
-  structure_summary <- do.call(
-    rbind,
-    structure_summary_rows
-  )
-  structure_folds <- do.call(
-    rbind,
-    structure_fold_rows
-  )
-
-  structure_summary <- structure_summary[
-    order(
-      structure_summary$Mean_RMSE,
-      -structure_summary$Mean_Pearson,
-      structure_summary$Parameters,
-      structure_summary$Penalty,
-      structure_summary$Learning_rate,
-      structure_summary$CandidateID
-    ),
-    ,
-    drop = FALSE
-  ]
-
-  chosen_structure <- structure_summary[1, , drop = FALSE]
-  selected_architecture <- chosen_structure$Architecture
-  selected_learning_rate <- chosen_structure$Learning_rate
-
-  penalty_grids <- list(
-    ANN_L1 = l1_grid,
-    ANN_L2 = l2_grid,
-    ANN_L1_L2 = l1l2_grid
-  )
-  penalty_summary_all <- list()
-  penalty_fold_all <- list()
-  penalty_selected <- list()
-
-  # Keep the selected architecture fixed and tune each penalty family.
-  for (model_name in names(penalty_grids)) {
-    grid <- penalty_grids[[model_name]]
-    model_summary_rows <- vector("list", nrow(grid))
-    model_fold_rows <- vector("list", nrow(grid))
-
-    # Compare regularization coefficients within the selected ANN structure.
-    for (candidate_index in seq_len(nrow(grid))) {
-      fold_rows <- vector("list", 4L)
-
-      for (inner_fold in 1:4) {
-        bundle <- bundles[[inner_fold]]
-        fit_seed <- base_seed + 2000000L + inner_fold
-
-        set.seed(as.integer(fit_seed))
-        torch::torch_manual_seed(as.integer(fit_seed))
-
-        # Convert fitting, early-validation and inner-assessment matrices to tensors.
-        x_fit_tensor <- torch::torch_tensor(
-          bundle$x_fit,
-          dtype = torch::torch_float()
-        )$to(device = ANN_DEVICE)
-        y_fit_tensor <- torch::torch_tensor(
-          matrix(bundle$y_fit, ncol = 1),
-          dtype = torch::torch_float()
-        )$to(device = ANN_DEVICE)
-        x_validation_tensor <- torch::torch_tensor(
-          bundle$x_validation,
-          dtype = torch::torch_float()
-        )$to(device = ANN_DEVICE)
-        y_validation_tensor <- torch::torch_tensor(
-          matrix(bundle$y_validation, ncol = 1),
-          dtype = torch::torch_float()
-        )$to(device = ANN_DEVICE)
-        x_assessment_tensor <- torch::torch_tensor(
-          bundle$x_assessment,
-          dtype = torch::torch_float()
-        )$to(device = ANN_DEVICE)
-
-        model <- TorchGenomicMLP(
-          ncol(bundle$x_fit),
-          ARCHITECTURES[[selected_architecture]]
-        )$to(device = ANN_DEVICE)
-
-        optimizer <- torch::optim_adam(
-          params = model$parameters,
-          lr = selected_learning_rate,
-          weight_decay = 0
-        )
-
-        # Preserve the lowest early-validation loss and its model state.
-        best_validation_loss <- Inf
-        checkpoint_epoch <- 1L
-        state <- model$state_dict()
-        checkpoint_state <- state
-        for (state_name in names(state)) {
-          checkpoint_state[[state_name]] <-
-            state[[state_name]]$detach()$clone()
-        }
-        stale_epochs <- 0L
-        last_epoch <- 0L
-        stopped_by_patience <- FALSE
-
-        if (ANN_DEVICE_LABEL == "cuda") {
-          torch::cuda_synchronize()
-        }
-        fit_start <- proc.time()[["elapsed"]]
-
-        # Optimize the candidate-specific penalty, stopping by validation patience.
-        for (epoch in seq_len(MAX_EPOCHS)) {
-          last_epoch <- epoch
-          model$train()
-          optimizer$zero_grad()
-
-          prediction <- model(x_fit_tensor)
-          penalty_l1 <- prediction$sum() * 0
-          penalty_l2 <- prediction$sum() * 0
-
-          for (layer_index in seq_len(length(model$linears))) {
-            weight <- model$linears[[layer_index]]$weight
-            penalty_l1 <- penalty_l1 + weight$abs()$sum()
-            penalty_l2 <- penalty_l2 + weight$pow(2)$sum()
-          }
-          weight <- model$output$weight
-          penalty_l1 <- penalty_l1 + weight$abs()$sum()
-          penalty_l2 <- penalty_l2 + weight$pow(2)$sum()
-
-          loss <-
-            torch::nnf_mse_loss(
-              prediction,
-              y_fit_tensor
-            ) +
-            grid$L1[candidate_index] * penalty_l1 +
-            (grid$L2[candidate_index] / 2) * penalty_l2
-
-          loss$backward()
-          optimizer$step()
-
-          # Evaluate early-validation loss without using assessment observations.
-          model$eval()
-          validation_loss <- torch::with_no_grad({
-            torch::nnf_mse_loss(
-              model(x_validation_tensor),
-              y_validation_tensor
-            )
-          })
-          validation_value <- as.numeric(
-            validation_loss$to(
-              device = torch::torch_device("cpu")
-            )
-          )
-
-          improved <-
-            validation_value <
-            best_validation_loss - MIN_DELTA
-
-          if (improved) {
-            best_validation_loss <- validation_value
-            checkpoint_epoch <- epoch
-            state <- model$state_dict()
-            checkpoint_state <- state
-            for (state_name in names(state)) {
-              checkpoint_state[[state_name]] <-
-                state[[state_name]]$detach()$clone()
-            }
-            stale_epochs <- 0L
-          } else {
-            stale_epochs <- stale_epochs + 1L
-          }
-
-          if (stale_epochs >= PATIENCE) {
-            stopped_by_patience <- TRUE
-            break
-          }
-        }
-
-        if (ANN_DEVICE_LABEL == "cuda") {
-          torch::cuda_synchronize()
-        }
-        fit_seconds <-
-          proc.time()[["elapsed"]] - fit_start
-
-        # Restore the best epoch before predicting inner-assessment individuals.
-        model$load_state_dict(checkpoint_state)
-        model$eval()
-
-        prediction_start <- proc.time()[["elapsed"]]
-        prediction_scaled <- torch::with_no_grad({
-          as.numeric(
-            model(x_assessment_tensor)$to(
-              device = torch::torch_device("cpu")
-            )
-          )
-        })
-        prediction_seconds <-
-          proc.time()[["elapsed"]] - prediction_start
-
-        prediction_assessment <-
-          prediction_scaled * bundle$y_scale +
-          bundle$y_center
-        observed_assessment <- bundle$y_assessment
-
-        # Save assessment RMSE, Pearson and epoch diagnostics for each fold.
-        fold_rows[[inner_fold]] <- data.frame(
-          Model = model_name,
-          CandidateID = candidate_index,
-          Architecture = selected_architecture,
-          Learning_rate = selected_learning_rate,
-          L1 = grid$L1[candidate_index],
-          L2 = grid$L2[candidate_index],
-          InnerFold = inner_fold,
-          RMSE = sqrt(
-            mean(
-              (prediction_assessment - observed_assessment)^2
-            )
-          ),
-          Pearson = cor(
-            prediction_assessment,
-            observed_assessment,
-            method = "pearson"
-          ),
-          EarlyStop_epoch = as.integer(checkpoint_epoch),
-          Last_epoch = as.integer(last_epoch),
-          Stopped_by_patience = stopped_by_patience,
-          Hit_epoch_ceiling =
-            last_epoch >= MAX_EPOCHS &&
-            !stopped_by_patience,
-          Fit_seconds = fit_seconds,
-          Prediction_seconds = prediction_seconds,
-          Status = "ok",
-          Error = NA_character_,
-          stringsAsFactors = FALSE
-        )
-      }
-
-      folds <- do.call(rbind, fold_rows)
-      hidden <- ARCHITECTURES[[selected_architecture]]
-      network_inputs <- c(ncol(geno), hidden)
-      network_outputs <- c(hidden, 1L)
-
-      # Summarize four assessment folds to rank the current penalty candidate.
-      model_summary_rows[[candidate_index]] <- data.frame(
-        Model = model_name,
-        CandidateID = candidate_index,
-        Architecture = selected_architecture,
-        Learning_rate = selected_learning_rate,
-        L1 = grid$L1[candidate_index],
-        L2 = grid$L2[candidate_index],
-        Inner_folds_ok = 4L,
-        Mean_RMSE = mean(folds$RMSE),
-        Mean_Pearson = mean(folds$Pearson),
-        Median_EarlyStop_epoch = median(folds$EarlyStop_epoch),
-        Max_Last_epoch = max(folds$Last_epoch),
-        N_epoch_ceiling = sum(folds$Hit_epoch_ceiling),
-        Parameters = sum(
-          network_inputs * network_outputs +
-          network_outputs
-        ),
-        Penalty =
-          grid$L1[candidate_index] +
-          grid$L2[candidate_index],
-        Status = "ok",
-        stringsAsFactors = FALSE
-      )
-
-      model_fold_rows[[candidate_index]] <- folds
-    }
-
-    # Summarize each penalty candidate across four inner folds.
-    model_summary <- do.call(rbind, model_summary_rows)
-    model_folds <- do.call(rbind, model_fold_rows)
-
-    # Rank candidates by RMSE, followed by Pearson and tie-breakers.
-    model_summary <- model_summary[
-      order(
-        model_summary$Mean_RMSE,
-        -model_summary$Mean_Pearson,
-        model_summary$Parameters,
-        model_summary$Penalty,
-        model_summary$Learning_rate,
-        model_summary$CandidateID
-      ),
-      ,
-      drop = FALSE
-    ]
-
-    penalty_summary_all[[model_name]] <- model_summary
-    penalty_fold_all[[model_name]] <- model_folds
-    penalty_selected[[model_name]] <-
-      model_summary[1, , drop = FALSE]
-  }
-
-  # Assemble the four selected configurations for this outer task.
-  selected_table <- rbind(
-    data.frame(
-      Model = "ANN_0",
-      Architecture = selected_architecture,
-      Learning_rate = selected_learning_rate,
-      L1 = 0,
-      L2 = 0,
-      Inner_RMSE = chosen_structure$Mean_RMSE,
-      Inner_Pearson = chosen_structure$Mean_Pearson,
-      stringsAsFactors = FALSE
-    ),
-    data.frame(
-      Model = "ANN_L1",
-      Architecture = selected_architecture,
-      Learning_rate = selected_learning_rate,
-      L1 = penalty_selected$ANN_L1$L1,
-      L2 = penalty_selected$ANN_L1$L2,
-      Inner_RMSE = penalty_selected$ANN_L1$Mean_RMSE,
-      Inner_Pearson = penalty_selected$ANN_L1$Mean_Pearson,
-      stringsAsFactors = FALSE
-    ),
-    data.frame(
-      Model = "ANN_L2",
-      Architecture = selected_architecture,
-      Learning_rate = selected_learning_rate,
-      L1 = penalty_selected$ANN_L2$L1,
-      L2 = penalty_selected$ANN_L2$L2,
-      Inner_RMSE = penalty_selected$ANN_L2$Mean_RMSE,
-      Inner_Pearson = penalty_selected$ANN_L2$Mean_Pearson,
-      stringsAsFactors = FALSE
-    ),
-    data.frame(
-      Model = "ANN_L1_L2",
-      Architecture = selected_architecture,
-      Learning_rate = selected_learning_rate,
-      L1 = penalty_selected$ANN_L1_L2$L1,
-      L2 = penalty_selected$ANN_L1_L2$L2,
-      Inner_RMSE = penalty_selected$ANN_L1_L2$Mean_RMSE,
-      Inner_Pearson = penalty_selected$ANN_L1_L2$Mean_Pearson,
-      stringsAsFactors = FALSE
-    )
-  )
-
-  # Preserve all candidate and fold records for independent auditing.
-  tuning_summary <- rbind(
-    structure_summary,
-    penalty_summary_all$ANN_L1,
-    penalty_summary_all$ANN_L2,
-    penalty_summary_all$ANN_L1_L2
-  )
-  tuning_folds <- rbind(
-    structure_folds,
-    penalty_fold_all$ANN_L1,
-    penalty_fold_all$ANN_L2,
-    penalty_fold_all$ANN_L1_L2
-  )
-
-  for (column_name in c(
-    "Scenario",
-    "Repetition",
-    "Fold",
-    "SplitID",
-    "TaskID"
-  )) {
-    selected_table[[column_name]] <- task[[column_name]]
-    tuning_summary[[column_name]] <- task[[column_name]]
-    tuning_folds[[column_name]] <- task[[column_name]]
-  }
-
-  task_seconds_current <-
-    proc.time()[["elapsed"]] - task_start
-
-  # Save the complete per-task result for safe resumption of long runs.
-  checkpoint <- list(
-    analysis = "simulated_ann_tuning_task",
-    config_id = ANN_TUNING_CONFIG_ID,
-    task_id = task$TaskID,
-    task_index = task_index,
-    selected_table = selected_table,
-    candidate_summary = tuning_summary,
-    fold_results = tuning_folds,
-    task_seconds = task_seconds_current,
-    device = worker_device_label,
-    timestamp = as.character(Sys.time())
-  )
-
-  saveRDS(
-    checkpoint,
-    checkpoint_path,
-    compress = "gzip"
-  )
-
-  checkpoint
-
+## 6. Selected hyperparameters
+
+The tuning module supplies one selected configuration for each prediction
+group, outer split and regularization variant. The following read imports
+its definitive R object, not the previous conditional ANN-0 search. The
+selection hash identifies the common frozen configuration table. The final
+refit records are joined by the exact task and configuration identifiers;
+neither the availability of a refit nor its external performance is a
+selection criterion.
+
+```{r selected-hyperparameters}
+dataset <- "simulated"
+unified_dir <- "output/ann_improvement/E01_joint_tuning/E01H_unified_tuning"
+tuning_dir <- file.path(unified_dir, "tutorial_tuning", dataset)
+evaluation_dir <- file.path(unified_dir, "evaluation")
+ann_stage <- file.path(unified_dir, "tutorial_ann", dataset)
+selected_configurations <- readRDS(file.path(tuning_dir, "selected_configurations.rds"))
+tuning_meta <- readRDS(file.path(tuning_dir, "run_metadata.rds"))
+selection_sha256 <- digest::digest(file.path(unified_dir, "selected_configurations.csv"),
+                                  algo = "sha256", file = TRUE, serialize = FALSE)
+stopifnot(identical(selection_sha256, "6753d5f85143767a28df18ed0dd19cd36a09a2f10d33658b24fdda68cda7857a"),
+          identical(tuning_meta$selection_sha256, selection_sha256),
+          identical(tuning_meta$outer_metrics_used, FALSE),
+          nrow(selected_configurations) == 600L,
+          all(selected_configurations$Dataset == dataset),
+          !anyDuplicated(selected_configurations[, c("TaskID", "Model")]))
+# Match the selected RDS to the frozen CSV on the complete scientific key.
+frozen <- read.csv(file.path(unified_dir, "selected_configurations.csv"),
+                   colClasses = c(Architecture = "character"),
+                   na.strings = c("NA", "NaN", ""))
+frozen <- frozen[frozen$Dataset == dataset, , drop = FALSE]
+s <- selected_configurations
+key <- paste(s$TaskID, s$Model, sep = "|")
+m <- match(key, paste(frozen$TaskID, frozen$Model, sep = "|"))
+stopifnot(!anyNA(m), !anyDuplicated(m), length(m) == nrow(frozen))
+for (v in c("Dataset", "Group", "Repetition", "Fold", "SplitID", "TaskID", "Model",
+            "ConfigID", "Architecture", "Learning_rate", "L1", "L2", "Mean_RMSE", "Mean_Pearson")) {
+  stopifnot(isTRUE(all.equal(s[[v]], frozen[[v]][m], check.attributes = FALSE, tolerance = 0)))
 }
+# The original comparison code uses the scenario/trait names rather than Group.
+task_table <- unique(s[, c("Dataset", "Group", "Repetition", "Fold", "SplitID", "TaskID")])
+names(task_table)[names(task_table) == "Group"] <- "Scenario"
+task_table$OuterFold <- task_table$Fold
+stopifnot(nrow(task_table) == 150L, all(table(s$Group, s$Model) == 25L))
+settings_example <- head(s[, c("Group", "SplitID", "Model", "Architecture",
+                               "Learning_rate", "L1", "L2", "Mean_RMSE", "Mean_Pearson")])
+for (v in c("Learning_rate", "L1", "L2"))
+  settings_example[[v]] <- format(settings_example[[v]], scientific = FALSE, trim = TRUE, digits = 12)
+knitr::kable(settings_example, format = "html", digits = 6, row.names = FALSE,
+             caption = "Examples of selected configurations from the tuning module")
 ```
 
-The tuning executor evaluates one task per scenario-by-outer-split pairing
-with separate worker sessions. It restores the previous parallel plan once the
-full run has finished.
-
-```{r tuning-execution, eval=RUN_ANN_TUNING}
-# Execute the complete tuning task list and restore the previous future plan.
-cat(
-  sprintf(
-    "Simulated ANN tuning parallel executor: %d tasks | %d workers | device=%s\n",
-    nrow(task_table),
-    ANN_WORKERS,
-    ANN_DEVICE_LABEL
-  )
-)
-
-previous_future_plan <- future::plan()
-
-tuning_task_results <- tryCatch(
-  {
-    future::plan(
-      future::multisession,
-      workers = ANN_WORKERS
-    )
-
-    tuning_futures <- lapply(
-      seq_len(nrow(task_table)),
-      function(task_index) {
-        future::future(
-          run_simulated_ann_tuning_task(
-            task_index
-          ),
-          seed = TRUE
-        )
-      }
-    )
-
-    lapply(
-      tuning_futures,
-      future::value
-    )
-  },
-  finally = {
-    future::plan(previous_future_plan)
-  }
-)
-```
-
-After worker completion, the selected hyperparameters and candidate-level
-fold results are concatenated in the established task order.
-
-```{r tuning-results-save, eval=RUN_ANN_TUNING}
-# Collect selected settings, candidate summaries and fold-level records.
-selected_task_rows <- lapply(
-  tuning_task_results,
-  `[[`,
-  "selected_table"
-)
-
-candidate_task_rows <- lapply(
-  tuning_task_results,
-  `[[`,
-  "candidate_summary"
-)
-
-fold_task_rows <- lapply(
-  tuning_task_results,
-  `[[`,
-  "fold_results"
-)
-
-task_seconds <- vapply(
-  tuning_task_results,
-  function(x) x$task_seconds,
-  numeric(1)
-)
-
-
-selected_configurations <- do.call(
-  rbind,
-  selected_task_rows
-)
-candidate_summary <- do.call(
-  rbind,
-  candidate_task_rows
-)
-fold_results <- do.call(
-  rbind,
-  fold_task_rows
-)
-
-rownames(selected_configurations) <- NULL
-rownames(candidate_summary) <- NULL
-rownames(fold_results) <- NULL
-
-run_seconds <-
-  proc.time()[["elapsed"]] - run_start
-
-```
-
-The run metadata record the configuration and execution context of the tuning results.
-
-
-```{r tuning-run-metadata, eval=RUN_ANN_TUNING}
-# Record the full tuning configuration and leakage-prevention metadata.
-manifest <- list(
-  analysis = "canonical_simulated_ann_tuning",
-  dataset = "simulated",
-  mode = "full",
-  pilot_task = NA_character_,
-  config_id = ANN_TUNING_CONFIG_ID,
-  seed_global = SEED_GLOBAL,
-  models = MODEL_LEVELS,
-  architectures = ARCHITECTURES,
-  learning_rates = LEARNING_RATES,
-  l1_values = L1_VALUES,
-  l2_values = L2_VALUES,
-  l1_l2_grid = L1_L2_GRID,
-  optimizer = "Adam",
-  activation = "ReLU",
-  dropout = DROPOUT,
-  max_epochs = MAX_EPOCHS,
-  final_train_epochs = TUNING_V1_COMPATIBILITY_TOKEN,
-  patience = PATIENCE,
-  min_delta = MIN_DELTA,
-  early_validation_fraction = EARLY_VALIDATION_FRACTION,
-  primary_tuning_metric = "mean inner-assessment RMSE",
-  secondary_tuning_metric = "mean inner-assessment Pearson correlation",
-  epoch_used_in_candidate_ranking = FALSE,
-  outer_assessment_used = FALSE,
-  true_genetic_value_used = FALSE,
-  architecture_lr_shared_across_models = TRUE,
-  candidates_per_task = CANDIDATES_PER_TASK,
-  inner_fits_per_task = INNER_FITS_PER_TASK,
-  number_tasks = nrow(task_table),
-  selected_rows = nrow(selected_configurations),
-  candidate_rows = nrow(candidate_summary),
-  fold_rows = nrow(fold_results),
-  torch_version = as.character(packageVersion("torch")),
-  device = ANN_DEVICE_LABEL,
-  cuda_available = cuda_available,
-  parallel_backend = "future::multisession",
-  parallel_workers = ANN_WORKERS,
-  current_session_seconds = run_seconds,
-  checkpoint_task_seconds = sum(task_seconds),
-  timestamp = as.character(Sys.time())
-)
-
-manifest_table <- data.frame(
-  Field = c(
-    "analysis",
-    "mode",
-    "config_id",
-    "candidates_per_task",
-    "inner_fits_per_task",
-    "tasks",
-    "outer_assessment_used",
-    "true_genetic_value_used"
-  ),
-  Value = c(
-    manifest$analysis,
-    manifest$mode,
-    manifest$config_id,
-    manifest$candidates_per_task,
-    manifest$inner_fits_per_task,
-    manifest$number_tasks,
-    FALSE,
-    FALSE
-  ),
-  stringsAsFactors = FALSE
-)
-
-```
-
-The following export operations are part of the full tuning run and remain disabled in ordinary rendering.
-
-
-```{r tuning-artifacts-export, eval=RUN_ANN_TUNING}
-# Persist the canonical tuning artifacts only during a requested full run.
-saveRDS(
-  selected_configurations,
-  SELECTED_RDS,
-  compress = "gzip"
-)
-saveRDS(
-  candidate_summary,
-  CANDIDATE_RDS,
-  compress = "gzip"
-)
-saveRDS(
-  fold_results,
-  FOLD_RDS,
-  compress = "gzip"
-)
-saveRDS(
-  manifest,
-  RUN_RDS,
-  compress = "gzip"
-)
-saveRDS(
-  manifest,
-  MANIFEST_RDS,
-  compress = "gzip"
-)
-
-write.csv(
-  selected_configurations,
-  SELECTED_CSV,
-  row.names = FALSE
-)
-write.csv(
-  candidate_summary,
-  CANDIDATE_CSV,
-  row.names = FALSE
-)
-write.csv(
-  fold_results,
-  FOLD_CSV,
-  row.names = FALSE
-)
-write.csv(
-  manifest_table,
-  MANIFEST_CSV,
-  row.names = FALSE
-)
-```
-
-### 5.2 Candidate ranking
-
-Within each tuning stage, candidate ranking follows the same deterministic
-hierarchy:
-
-1. lower mean inner-assessment RMSE;
-2. higher mean inner-assessment **Pearson correlation**;
-3. fewer network parameters;
-4. smaller total penalty coefficient;
-5. smaller learning rate;
-6. candidate identifier.
-
-The network-parameter tie-breaker counts all trainable weights **and biases**
-in the dense layers, although L1/L2 penalizes weights only. With 4,010 marker
-inputs, the smallest `2` architecture has 8,025 trainable parameters,
-whereas `64-32` has 258,817. The penalty tie-breaker uses the sum of the
-L1 and L2 coefficients, not the realized penalty value during training.
-
-Early stopping determines the optimization length, whereas hyperparameter selection is based on inner-assessment RMSE with Pearson correlation as the performance tie-breaker.
-
-## 6. ANN hyperparameter selection
-
-The saved configurations summarize the inner cross-validation choices for
-architecture, learning rate and model-specific penalties. These results are
-loaded from archived RDS files; no hyperparameter search is performed when
-the page is rendered.
-
-```{r saved-tuning-results}
-# Read the previously computed tuning outputs without rerunning models.
-selected_configurations <- readRDS(SELECTED_RDS)
-candidate_summary <- readRDS(CANDIDATE_RDS)
-fold_results <- readRDS(FOLD_RDS)
-tuning_metadata <- readRDS(RUN_RDS)
-
-```
-
-The displayed counts come from the archived RDS objects. The associated
-run metadata contain the tuning configuration identifier; its match with
-`ANN_TUNING_CONFIG_ID`, the required columns and checkpoint provenance are
-items for a separate read-only artifact audit. The workflowr checks do not
-certify the integrity of RDS files ignored by Git. No administrative
-assertions are embedded in this tutorial.
-
-```{r tuning-records-summary}
-# Display the stored selection, candidate and inner-fit record counts.
-saved_tuning_summary <- data.frame(
-  Object = c(
-    "Selected configurations",
-    "Candidate summaries",
-    "Inner candidate-fold results"
-  ),
-  Rows = c(
-    nrow(selected_configurations),
-    nrow(candidate_summary),
-    nrow(fold_results)
-  ),
-  stringsAsFactors = FALSE
-)
-
-
-saved_tuning_summary |>
-  knitr::kable(
-    format = "html",
-    caption = "Stored ANN tuning results",
-    row.names = FALSE,
-    table.attr = 'class="table table-striped table-hover table-bordered"'
-  )
-```
-
-Architecture and learning rate are shared across all four ANN variants within an
-outer task. Their frequencies therefore describe the structure selected before
-model-specific penalty tuning.
-
-```{r tuning-frequency-summaries}
-# Count architectures and learning rates once per outer task, not per ANN.
-task_structure <- unique(
-  selected_configurations[
-    , c("TaskID", "Architecture", "Learning_rate")
-  ]
-)
-
-architecture_frequency <- as.data.frame(
-  table(task_structure$Architecture),
-  stringsAsFactors = FALSE
-)
-names(architecture_frequency) <- c(
-  "Architecture",
-  "Selected_tasks"
-)
-
-learning_rate_frequency <- as.data.frame(
-  table(task_structure$Learning_rate),
-  stringsAsFactors = FALSE
-)
-names(learning_rate_frequency) <- c(
-  "Learning_rate",
-  "Selected_tasks"
-)
-
-
-architecture_frequency |>
-  knitr::kable(
-    format = "html",
-    caption = "Selected shared architecture across the 150 outer tasks",
-    row.names = FALSE,
-    table.attr = 'class="table table-striped table-hover table-bordered"'
-  )
-
-```
-
-The learning-rate frequencies are shown separately from the architecture
-frequencies. Both are counted once per outer task (150 selections), not once
-per ANN variant, because all four models share the learning rate selected with
-`ANN_0` for that task.
-
-```{r tuning-learning-rate-frequency}
-learning_rate_frequency |>
-  knitr::kable(
-    format = "html",
-    caption = "Selected shared learning rate across the 150 outer tasks",
-    row.names = FALSE,
-    table.attr = 'class="table table-striped table-hover table-bordered"'
-  )
-```
-
-The archived results select the largest tested `64-32` architecture in
-`r sum(task_structure$Architecture == "64-32")` of the
-`r nrow(task_structure)` outer tasks and the smallest tested learning rate
-(`0.000125`) in `r sum(task_structure$Learning_rate == min(LEARNING_RATES))`
-tasks. These are observations about the chosen search grid, not claims
-about untested architectures or learning rates.
-
-The optimization summaries below are descriptive. Reaching an epoch cap or a
-search boundary does not retrospectively alter the tuning grid. In the
-archived inner-fold results, `r sum(is.na(fold_results$Pearson))` Pearson
-correlations are undefined; this propagates to
-`r sum(is.na(candidate_summary$Mean_Pearson))` candidate means, while
-`r sum(is.na(selected_configurations$Inner_Pearson))` of the
-`r nrow(selected_configurations)` selected configurations have an undefined
-inner Pearson correlation. A missing Pearson value is not
-silently replaced by zero or omitted from its candidate mean.
-
-```{r tuning-diagnostics}
-# Describe early stopping and epoch-cap occupancy across inner fits.
-optimization_summary <- data.frame(
-  Diagnostic = c(
-    "Inner candidate-fold fits",
-    "Median best early-stop epoch",
-    "Median last epoch",
-    "Fits stopped by patience",
-    "Fits reaching 2000-epoch cap"
-  ),
-  Value = c(
-    nrow(fold_results),
-    median(fold_results$EarlyStop_epoch, na.rm = TRUE),
-    median(fold_results$Last_epoch, na.rm = TRUE),
-    sum(fold_results$Stopped_by_patience, na.rm = TRUE),
-    sum(fold_results$Hit_epoch_ceiling, na.rm = TRUE)
-  ),
-  stringsAsFactors = FALSE
-)
-
-
-optimization_summary |>
-  knitr::kable(
-    format = "html",
-    caption = "ANN tuning optimization diagnostics",
-    row.names = FALSE,
-    table.attr = 'class="table table-striped table-hover table-bordered"'
-  )
-```
+The four models retain their individual configurations. Consequently,
+comparisons between the variants describe complete tuned predictors and
+cannot isolate a causal effect of the penalty coefficients alone. The
+candidate distributions and internal diagnostics belong to the tuning
+module and are not duplicated here.
 
 ## 7. Final fitting
 
-Nested tuning returns one architecture, learning rate, and applicable penalty
-coefficient(s) for each `Scenario × outer split × ANN variant`. Final fitting
-then uses those choices without reopening the hyperparameter search.
+### 7.1 Selection of training duration and refitting
 
-For selection of the final training length, 15% of the 800 outer-analysis
-individuals (**120**) are reserved for early validation and the other
-**680** are used to fit the provisional network. After selecting
-`Best_epoch`, that provisional network is discarded and a new network is
-trained on **all 800 outer-analysis individuals**, using the same selected
-architecture and penalties. The 200 outer-assessment phenotypes remain
-unavailable throughout these choices.
+For each configuration, 680 of the 800 outer-analysis individuals
+are used to fit a provisional network and 120 are reserved for early
+validation. Adam minimizes the standardized-response MSE plus the explicit
+weight penalties. Early stopping monitors unpenalized MSE with patience
+25, a minimum improvement of $10^{-6}$ and a ceiling of 3,000 epochs.
+The best recorded epoch determines the duration of the final refit.
 
-The final sequence is:
+The provisional network is discarded. A new network is initialized using
+the distinct final-fit seed and trained on all 800 outer-analysis
+individuals for exactly the selected number of epochs. Marker and response
+scaling are estimated anew using only these individuals. The final
+prediction for each of the 200 outer-assessment individuals is returned
+to the original response scale before evaluation.
 
-1. take the selected tuning configuration;
-2. split only the 800 outer-analysis individuals into fitting and
-   early-validation subsets;
-3. select `Best_epoch` under the 3000-epoch optimization cap;
-4. reinitialize the network;
-5. refit on all 800 outer-analysis individuals for exactly `Best_epoch`;
-6. predict the 200 outer-assessment individuals from their genotypes;
-7. only then access outer-assessment phenotype and true genetic value for
-   evaluation.
+| Stage | Weight-fitting individuals | Early-validation individuals | Held-out assessment |
+|:---|---:|---:|---:|
+| Provisional fit | 680 | 120 | 200 reserved |
+| Final refit | 800 | 0 | 200 reserved |
+| Prediction and evaluation | 0 | 0 | 200 predicted |
 
-The full fitting implementation is retained so that the optimization can be
-reproduced, but ordinary site rendering does not run it. The code below:
+### 7.2 Reproducible final fitting implementation
 
-1. constructs a task for each scenario and outer split;
-2. selects the training length inside the outer-analysis set;
-3. reinitializes and refits the selected ANN on all 800 analysis individuals;
-4. generates held-out predictions before accessing assessment targets;
-5. records genetic-value and phenotype metrics separately.
+The dataset-specific fitting function below is retained verbatim from the
+completed experiment. The fixed seeds, order of tensor operations, and
+explicit regularization are preserved. The function returns the predictions
+and provisional diagnostics without consulting outer-assessment targets.
+The training definitions and replay example are displayed but never executed
+during routine rendering. An independent replay would require separate
+authorization; it does not overwrite the archived results.
 
-The long fitting block is annotated internally at its scientific phase
-boundaries rather than divided into fragments that would alter function scope.
-
-```{r final-task-setup, eval=RUN_ANN}
-# Prepare scenario-by-split final tasks without exposing assessment targets.
-dir.create(
-  "output/simulated/ann/final",
-  recursive = TRUE,
-  showWarnings = FALSE
-)
-
-FINAL_CHECKPOINT_DIR <- ".local/checkpoints/simulated/ann/final"
-
-dir.create(
-  FINAL_CHECKPOINT_DIR,
-  recursive = TRUE,
-  showWarnings = FALSE
-)
-
-outer_map <- unique(
-  cv$outer_assignments[
-    , c("Repetition", "OuterFold", "SplitID")
-  ]
-)
-outer_map <- outer_map[
-  order(outer_map$Repetition, outer_map$OuterFold),
-  ,
-  drop = FALSE
-]
-
-final_task_table <- merge(
-  data.frame(
-    Scenario = scenario_names,
-    stringsAsFactors = FALSE
-  ),
-  outer_map,
-  by = NULL
-)
-final_task_table <- final_task_table[
-  order(
-    match(final_task_table$Scenario, scenario_names),
-    final_task_table$Repetition,
-    final_task_table$OuterFold
-  ),
-  ,
-  drop = FALSE
-]
-final_task_table$Fold <- final_task_table$OuterFold
-final_task_table$TaskID <- paste(
-  final_task_table$Scenario,
-  final_task_table$SplitID,
-  sep = "_"
-)
-rownames(final_task_table) <- NULL
-
-result_task_rows <- vector(
-  "list",
-  nrow(final_task_table)
-)
-prediction_task_rows <- vector(
-  "list",
-  nrow(final_task_table)
-)
-epoch_task_rows <- vector(
-  "list",
-  nrow(final_task_table)
-)
-final_task_seconds <- numeric(
-  nrow(final_task_table)
-)
-
-run_start <- proc.time()[["elapsed"]]
-```
-
-This function uses the selected hyperparameters without opening another
-search. Read the complete function through four checkpoints:
-
-1. **Epoch selection:** select `Best_epoch` using only the 800 outer-analysis
-   individuals, keeping the 200 assessment phenotypes hidden.
-2. **Final refit:** reinitialize the network, re-estimate scaling parameters on
-   the 800 analysis individuals and train for `Best_epoch`.
-3. **Held-out prediction:** predict the 200 assessment individuals using their
-   genotypes, without accessing their phenotypes or true genetic values.
-4. **Evaluation:** access the reserved targets after prediction and calculate
-   genetic-value and phenotype metrics separately.
-
-The code remains a single task function, with internal comments identifying
-epoch selection, refitting and held-out evaluation. The complete function
-is shown below, like the other scientific code blocks in this tutorial.
-
-```{r final-model-fitting, eval=RUN_ANN}
-# Final fitting uses the tuning selections and never retunes hyperparameters.
-run_simulated_ann_final_task <- function(task_index) {
-  suppressPackageStartupMessages(
-    library(torch)
-  )
-
-  # Choose a worker-specific CUDA device if the task uses multiple GPUs.
-  worker_device_label <- ANN_DEVICE_LABEL
-
-  if (
-    identical(
-      ANN_DEVICE_LABEL,
-      "cuda"
-    )
-  ) {
-    gpu_count <- torch::cuda_device_count()
-
-    if (
-      is.finite(gpu_count) &&
-      gpu_count > 1L
-    ) {
-      worker_device_label <- paste0(
-        "cuda:",
-        (
-          task_index -
-          1L
-        ) %%
-          gpu_count
-      )
-    }
-  }
-
-  ANN_DEVICE <- torch::torch_device(
-    worker_device_label
-  )
-
-  # Recreate the network class in the independent final-fitting worker.
+```{r network-definition, eval=FALSE}
+make_sim_module <- function() {
   TorchGenomicMLP <- torch::nn_module(
     "TorchGenomicMLP",
     initialize = function(input_dim, hidden_units) {
@@ -2236,63 +377,29 @@ run_simulated_ann_final_task <- function(task_index) {
     }
   )
 
-  # Identify the outer task and recover its selected tuning settings.
-  task <- final_task_table[
-    task_index,
-    ,
-    drop = FALSE
-  ]
+TorchGenomicMLP
+}
+```
 
-  safe_task_id <- gsub(
-    "[^A-Za-z0-9_-]",
-    "_",
-    task$TaskID
-  )
+```{r final-fitting-kernel, eval=FALSE}
+sim_refit <- function(input, task, config, device, epoch_cap) {
 
-  checkpoint_path <- file.path(
-    FINAL_CHECKPOINT_DIR,
-    paste0(
-      safe_task_id,
-      ".rds"
-    )
-  )
+  geno <- input$geno; ids <- input$ids; phenotype <- input$phenotype; cv <- input$cv
+  scenario_names <- input$groups
+  SEED_GLOBAL <- if(input$dataset=="simulated") 20260821L else 20261105L
+  MAX_EPOCHS <- 2000L; PATIENCE <- 25L; MIN_DELTA <- 1e-6; EARLY_VALIDATION_FRACTION <- 0.15
+  # Original workers used future(..., seed=TRUE); explicit RNG kind prevents
+  # a serial caller silently using Mersenne-Twister for the same integer seed.
+  RNGkind("L'Ecuyer-CMRG", normal.kind="Inversion", sample.kind="Rejection")
+  ANN_DEVICE_LABEL <- device; ANN_DEVICE <- torch::torch_device(device)
 
-  # Recover results only when the saved configuration and task match.
-  if (
-    file.exists(checkpoint_path) &&
-    !ANN_FORCE
-  ) {
-    old_checkpoint <- tryCatch(
-      readRDS(checkpoint_path),
-      error = function(e) NULL
-    )
-
-    if (
-      !is.null(old_checkpoint) &&
-      identical(
-        old_checkpoint$config_id,
-        FINAL_CONFIG_ID
-      ) &&
-      identical(
-        old_checkpoint$task_id,
-        task$TaskID
-      )
-    ) {
-      return(old_checkpoint)
-    }
-  }
+FINAL_EPOCH_MAX_EPOCHS <- as.integer(epoch_cap)
+TorchGenomicMLP <- make_sim_module()
   scenario_index <- match(
     task$Scenario,
     scenario_names
   )
   outer <- cv$outer_splits[[task$SplitID]]
-  selected_for_task <- selected_configurations[
-    selected_configurations$TaskID == task$TaskID,
-    ,
-    drop = FALSE
-  ]
-
-  # Reproduce the independent validation, epoch-selection and refit seeds.
   seed_base <-
     SEED_GLOBAL +
     scenario_index * 10000000L +
@@ -2302,32 +409,6 @@ run_simulated_ann_final_task <- function(task_index) {
   split_seed <- seed_base + 8000000L
   epoch_seed <- seed_base + 8100000L
   final_fit_seed <- seed_base + 8200000L
-
-  result_rows <- vector(
-    "list",
-    length(MODEL_LEVELS)
-  )
-  prediction_rows <- vector(
-    "list",
-    length(MODEL_LEVELS)
-  )
-  epoch_rows <- vector(
-    "list",
-    length(MODEL_LEVELS)
-  )
-
-  task_start <- proc.time()[["elapsed"]]
-
-  # Fit the four variants with the same task-specific architecture.
-  for (model_index in seq_along(MODEL_LEVELS)) {
-    model_name <- MODEL_LEVELS[model_index]
-    config <- selected_for_task[
-      selected_for_task$Model == model_name,
-      ,
-      drop = FALSE
-    ]
-
-    # Select Best_epoch using only the 800 outer-analysis individuals.
     set.seed(split_seed)
     n_validation <- as.integer(
       round(
@@ -2690,449 +771,238 @@ run_simulated_ann_final_task <- function(task_index) {
     predicted_value <-
       predicted_scaled * y_scale + y_center
 
-    # Held-out targets are accessed only after prediction already exists.
-    observed <- phenotype[
-      assessment_index,
-      scenario_index
-    ]
-    true_genetic_value <- common$true_genetic_value[
-      assessment_index,
-      scenario_index
-    ]
-
-    # Evaluate the saved predictions against held-out true genetic values.
-    genetic_pearson <- cor(
-      predicted_value,
-      true_genetic_value,
-      method = "pearson"
-    )
-    genetic_spearman <- cor(
-      predicted_value,
-      true_genetic_value,
-      method = "spearman"
-    )
-    genetic_rmse <- sqrt(
-      mean(
-        (predicted_value - true_genetic_value)^2
-      )
-    )
-    genetic_mae <- mean(
-      abs(
-        predicted_value - true_genetic_value
-      )
-    )
-    genetic_bias <- mean(
-      predicted_value - true_genetic_value
-    )
-    genetic_slope <- as.numeric(
-      coef(
-        lm(
-          true_genetic_value ~ predicted_value
-        )
-      )[2]
-    )
-    # Compute secondary phenotype metrics from the same predictions.
-    phenotype_pearson <- cor(
-      predicted_value,
-      observed,
-      method = "pearson"
-    )
-    phenotype_spearman <- cor(
-      predicted_value,
-      observed,
-      method = "spearman"
-    )
-    phenotype_rmse <- sqrt(
-      mean(
-        (predicted_value - observed)^2
-      )
-    )
-    phenotype_mae <- mean(
-      abs(
-        predicted_value - observed
-      )
-    )
-    phenotype_bias <- mean(
-      predicted_value - observed
-    )
-    phenotype_slope <- as.numeric(
-      coef(
-        lm(observed ~ predicted_value)
-      )[2]
-    )
-    meta <- control[
-      control$Scenario == task$Scenario,
-      ,
-      drop = FALSE
-    ]
-
-    # Record performance, selected hyperparameters and execution time.
-    result_rows[[model_index]] <- data.frame(
-      Dataset = "simulated",
-      Scenario = task$Scenario,
-      QTL_N = meta$QTL_N,
-      H2_nominal = meta$H2_nominal,
-      Repetition = task$Repetition,
-      Fold = task$OuterFold,
-      SplitID = task$SplitID,
-      TaskID = task$TaskID,
-      Model = model_name,
-      Architecture = config$Architecture,
-      Learning_rate = config$Learning_rate,
-      L1 = config$L1,
-      L2 = config$L2,
-      Best_epoch = as.integer(best_epoch),
-      Epoch_Last = as.integer(last_epoch),
-      Epoch_Stopped_by_patience = stopped_by_patience,
-      Epoch_Hit_ceiling =
-        last_epoch >= FINAL_EPOCH_MAX_EPOCHS &&
-        !stopped_by_patience,
-      Inner_RMSE = config$Inner_RMSE,
-      Inner_Pearson = config$Inner_Pearson,
-      N_train = 800L,
-      N_test = 200L,
-      N_pred_finite = sum(is.finite(predicted_value)),
-      N_zero_variance_markers = sum(zero_variance),
-      Genetic_Pearson = genetic_pearson,
-      Genetic_Spearman = genetic_spearman,
-      Genetic_RMSE = genetic_rmse,
-      Genetic_MAE = genetic_mae,
-      Genetic_Bias = genetic_bias,
-      Genetic_Slope = genetic_slope,
-      Phenotype_Pearson = phenotype_pearson,
-      Phenotype_Spearman = phenotype_spearman,
-      Phenotype_RMSE = phenotype_rmse,
-      Phenotype_MAE = phenotype_mae,
-      Phenotype_Bias = phenotype_bias,
-      Phenotype_Slope = phenotype_slope,
-      Epoch_selection_seconds = epoch_fit_seconds,
-      Final_fit_seconds = final_fit_seconds,
-      Predict_seconds = prediction_seconds,
-      Status = "ok",
-      Error = NA_character_,
-      stringsAsFactors = FALSE
-    )
-
-    # Preserve one prediction per held-out individual for each model.
-    prediction_rows[[model_index]] <- data.frame(
-      Dataset = "simulated",
-      Scenario = task$Scenario,
-      QTL_N = meta$QTL_N,
-      H2_nominal = meta$H2_nominal,
-      Repetition = task$Repetition,
-      Fold = task$OuterFold,
-      SplitID = task$SplitID,
-      TaskID = task$TaskID,
-      Model = model_name,
-      Architecture = config$Architecture,
-      Learning_rate = config$Learning_rate,
-      L1 = config$L1,
-      L2 = config$L2,
-      Best_epoch = as.integer(best_epoch),
-      ID = ids[assessment_index],
-      Observed_Phenotype = observed,
-      True_Genetic_Value = true_genetic_value,
-      Predicted_Value = predicted_value,
-      Status = "ok",
-      stringsAsFactors = FALSE
-    )
-
-    # Record the epoch selection and its internal validation metrics.
-    epoch_rows[[model_index]] <- data.frame(
-      Scenario = task$Scenario,
-      Repetition = task$Repetition,
-      Fold = task$OuterFold,
-      SplitID = task$SplitID,
-      TaskID = task$TaskID,
-      Model = model_name,
-      Architecture = config$Architecture,
-      Learning_rate = config$Learning_rate,
-      L1 = config$L1,
-      L2 = config$L2,
-      Best_epoch = as.integer(best_epoch),
-      Last_epoch = as.integer(last_epoch),
-      Stopped_by_patience = stopped_by_patience,
-      Hit_epoch_ceiling =
-        last_epoch >= FINAL_EPOCH_MAX_EPOCHS &&
-        !stopped_by_patience,
-      Validation_RMSE = validation_rmse,
-      Validation_Pearson = validation_pearson,
-      N_epoch_fit = length(fit_ids),
-      N_epoch_validation = length(validation_ids),
-      Fit_seconds = epoch_fit_seconds,
-      stringsAsFactors = FALSE
-    )
-  }
-
-  task_seconds_current <-
-    proc.time()[["elapsed"]] - task_start
-
-  # Persist the task records without reopening the outer assessment set.
-  checkpoint <- list(
-    analysis = "simulated_ann_final_task",
-    config_id = FINAL_CONFIG_ID,
-    tuning_config_id = ANN_TUNING_CONFIG_ID,
-    task_id = task$TaskID,
-    task_index = task_index,
-    results = do.call(
-      rbind,
-      result_rows
-    ),
-    predictions = do.call(
-      rbind,
-      prediction_rows
-    ),
-    epoch_selection = do.call(
-      rbind,
-      epoch_rows
-    ),
-    task_seconds = task_seconds_current,
-    device = worker_device_label,
-    timestamp = as.character(Sys.time())
-  )
-
-  saveRDS(
-    checkpoint,
-    checkpoint_path,
-    compress = "gzip"
-  )
-
-  checkpoint
+  # Return predictions only: no access to outer-assessment responses or genetic truth.
+  list(Best_epoch=best_epoch,Last_epoch=last_epoch,Stopped_by_patience=stopped_by_patience,
+    Hit_epoch_ceiling=last_epoch>=FINAL_EPOCH_MAX_EPOCHS && !stopped_by_patience,
+    Validation_RMSE=validation_rmse,Validation_Pearson=validation_pearson,
+    ID=ids[assessment_index],Predicted=predicted_value,
+    N_epoch_fit=length(fit_index),N_epoch_validation=length(validation_index),N_train=length(train_index))
 
 }
 ```
 
-The final executor applies the chosen configurations to the same 150 outer
-tasks. It also restores the parallel backend after completion.
+```{r independent-replay, eval=FALSE}
+# Independent reproduction example; never run in ordinary rendering.
+stop("Training disabled; independent replay requires explicit authorization.")
+stopifnot(as.character(packageVersion("torch")) == "0.16.3",
+          torch::torch_is_installed(), torch::cuda_is_available())
+input <- list(dataset = dataset, geno = geno, ids = ids, phenotype = phenotype,
+              cv = cv, groups = scenario_names)
+replay_dir <- file.path(ann_stage, "independent_replay")
+stopifnot(!dir.exists(replay_dir))
+dir.create(replay_dir, recursive = TRUE)
+# Use the exact selected task identities and fixed final-fit kernel.
+for (i in seq_len(nrow(selected_configurations))) {
+  config <- selected_configurations[i, , drop = FALSE]
+  task <- data.frame(Scenario = config$Group, Trait = config$Group,
+                     TraitIndex = match(config$Group, input$groups),
+                     Repetition = config$Repetition, OuterFold = config$Fold,
+                     SplitID = config$SplitID, TaskID = config$TaskID)
+  a <- match(cv$outer_splits[[task$SplitID]]$assessment_ids, ids)
+  stopifnot(!anyNA(a))
+  masked <- input
+  masked$phenotype[a, task$TraitIndex] <- NA_real_
+  z <- sim_refit(masked, task, config, "cuda", 3000L)
+  saveRDS(z, file.path(replay_dir, paste0(dataset, "__", config$TaskID, "__", config$ConfigID, ".rds")))
+}
+```
 
-```{r final-execution, eval=RUN_ANN}
-# Run the final model tasks and restore the caller's future plan.
-cat(
-  sprintf(
-    "Simulated ANN final parallel executor: %d tasks | %d workers | device=%s\n",
-    nrow(final_task_table),
-    ANN_WORKERS,
-    ANN_DEVICE_LABEL
-  )
-)
+## 8. ANN results and held-out predictions
 
-previous_future_plan <- future::plan()
+### 8.1 Recovery of completed final fits
 
-final_task_results <- tryCatch(
-  {
-    future::plan(
-      future::multisession,
-      workers = ANN_WORKERS
-    )
+The selected configurations have already been fitted, so there is no need
+to initialize the network backend. The final-fit archive records the exact
+configuration, the provisional epoch, validation diagnostics, seeds and
+held-out predictions. The six evaluation metrics are calculated below on
+the original response scale and checked against the previously approved
+external evaluation. Predictions are restored from the original unique
+prediction table, before its secondary CSV export. Original reference values
+are retrieved from the common RDS object to retain full numeric precision
+across ANN and GBLUP. A rounded CSV can introduce ties among nearly equal
+BLUPs, so the RDS references are used for both correlations and ranking.
 
-    final_futures <- lapply(
-      seq_len(nrow(final_task_table)),
-      function(task_index) {
-        future::future(
-          run_simulated_ann_final_task(
-            task_index
-          ),
-          seed = TRUE
-        )
-      }
-    )
+The archive stores total elapsed time per configuration, but not separate
+elapsed times for each phase. The legacy phase-specific time columns are
+therefore retained as missing values; `Elapsed_seconds` reports the
+available total. The count of effectively constant training markers is
+reconstructed directly from the full outer analysis genotype subset.
+No historical timing or diagnostic value is substituted for a new fit.
 
-    lapply(
-      final_futures,
-      future::value
-    )
-  },
-  finally = {
-    future::plan(previous_future_plan)
+```{r recover-final-fits}
+fits <- read.csv(file.path(evaluation_dir, "final_fit_summary.csv"),
+                 colClasses = c(Architecture = "character"), na.strings = c("NA", "NaN", ""))
+archived_predictions <- read.csv(file.path(evaluation_dir, "ann_predictions.csv"),
+                                 colClasses = c(ID = "character", Architecture = "character"),
+                                 na.strings = c("NA", "NaN", ""))
+archived_epochs <- read.csv(file.path(evaluation_dir, "epoch_selection.csv"),
+                             na.strings = c("NA", "NaN", ""))
+# Retrieve the same prediction values used to calculate the approved metrics.
+unique_predictions <- read.csv(file.path(dirname(unified_dir), "E01F_final", "outer_predictions_unique.csv"),
+                               colClasses = "character", na.strings = NULL)
+archived_metrics <- read.csv(file.path(evaluation_dir, "external_metrics.csv"),
+                             na.strings = c("NA", "NaN", ""))
+fits <- fits[fits$Dataset == dataset, , drop = FALSE]
+archived_predictions <- archived_predictions[archived_predictions$Dataset == dataset, , drop = FALSE]
+archived_metrics <- archived_metrics[archived_metrics$Dataset == dataset &
+                                     archived_metrics$Strategy == "Unified", , drop = FALSE]
+s <- selected_configurations
+job_id <- paste(dataset, s$TaskID, s$ConfigID, sep = "__")
+m <- match(job_id, fits$JobID)
+stopifnot(nrow(fits) == nrow(s), !anyNA(m), !anyDuplicated(m),
+          !anyDuplicated(fits$JobID), nrow(archived_predictions) == 120000L,
+          !anyDuplicated(archived_predictions[, c("JobID", "ID")]),
+          setequal(archived_predictions$JobID, job_id),
+          all(is.finite(archived_predictions$Predicted)))
+fits <- fits[m, , drop = FALSE]
+archived_epochs <- archived_epochs[archived_epochs$Dataset == dataset, , drop = FALSE]
+me <- match(job_id, archived_epochs$JobID)
+stopifnot(nrow(archived_epochs) == nrow(s), !anyNA(me), !anyDuplicated(me))
+for (v in setdiff(names(archived_epochs), "JobID")) {
+  stopifnot(isTRUE(all.equal(fits[[v]], archived_epochs[[v]][me], check.attributes = FALSE, tolerance = 0)))
+}
+unique_predictions <- unique_predictions[unique_predictions$JobID %in% job_id, , drop = FALSE]
+stopifnot(nrow(unique_predictions) == nrow(archived_predictions),
+          !anyDuplicated(unique_predictions[, c("JobID", "ID")]))
+up <- match(paste(archived_predictions$JobID, archived_predictions$ID, sep = "|"),
+            paste(unique_predictions$JobID, unique_predictions$ID, sep = "|"))
+stopifnot(!anyNA(up), !anyDuplicated(up))
+original_predicted <- as.numeric(unique_predictions$Predicted[up])
+stopifnot(all(is.finite(original_predicted)),
+          all(abs(original_predicted - archived_predictions$Predicted) <=
+                1e-12 + 1e-12 * abs(original_predicted)))
+archived_predictions$Predicted <- original_predicted
+rm(unique_predictions, original_predicted)
+for (v in c("Dataset", "Group", "Repetition", "Fold", "SplitID", "TaskID", "Model",
+            "ConfigID", "Architecture", "Learning_rate", "L1", "L2")) {
+  stopifnot(isTRUE(all.equal(s[[v]], fits[[v]], check.attributes = FALSE, tolerance = 0)))
+}
+stopifnot(all(fits$Outer_targets_masked), all(fits$Refit_epochs_from_kernel_rule == fits$Best_epoch),
+          all(fits$N_train == 800L), all(fits$N_predictions == 200L),
+          all(fits$N_epoch_fit == 680L), all(fits$N_epoch_validation == 120L))
+# Calculate the number of near-constant markers using the refitting subset only.
+zero_markers <- setNames(integer(length(cv$outer_splits)), names(cv$outer_splits))
+for (split_id in names(cv$outer_splits)) {
+  train <- match(cv$outer_splits[[split_id]]$analysis_ids, ids)
+  stopifnot(!anyNA(train), length(train) == 800L)
+  zero_markers[split_id] <- sum(apply(geno[train, , drop = FALSE], 2, sd) < 1e-8)
+}
+```
+
+### 8.2 Construction of prediction and model-task records
+
+The task and individual keys identify the held-out records. The prediction
+vector is associated with the original assessment identifiers in the fixed
+partition. The two response vectors are checked for equality within storage
+precision before the reference is taken from the common input object.
+
+```{r prediction-records}
+prediction_rows <- vector("list", nrow(s))
+result_rows <- vector("list", nrow(s))
+epoch_rows <- vector("list", nrow(s))
+prediction_index <- split(seq_len(nrow(archived_predictions)), archived_predictions$JobID)
+metric_names <- c("Pearson", "Spearman", "RMSE", "MAE", "Bias", "Slope")
+max_metric_difference <- 0
+for (i in seq_len(nrow(s))) {
+  cfg <- s[i, , drop = FALSE]
+  fit <- fits[i, , drop = FALSE]
+  q <- archived_predictions[prediction_index[[job_id[i]]], , drop = FALSE]
+  assessment <- cv$outer_splits[[cfg$SplitID]]$assessment_ids
+  j <- match(as.character(assessment), q$ID)
+  a <- match(assessment, ids)
+  stopifnot(length(j) == 200L, nrow(q) == 200L, !anyNA(j), !anyDuplicated(j), !anyNA(a))
+  q <- q[j, , drop = FALSE]
+  for (v in c("Group", "Repetition", "Fold", "SplitID", "TaskID", "Model", "ConfigID",
+              "Architecture", "Learning_rate", "L1", "L2")) {
+    stopifnot(all(q[[v]] == cfg[[v]]))
   }
-)
+  predicted <- q$Predicted
+  gi <- match(cfg$Group, scenario_names)
+  observed <- phenotype[a, gi]
+  genetic <- common$true_genetic_value[a, gi]
+  stopifnot(all(abs(observed - q$Observed_Phenotype) <= 1e-10 + 1e-12 * abs(observed)),
+            all(abs(genetic - q$True_Genetic_Value) <= 1e-10 + 1e-12 * abs(genetic)))
+  targets <- list(Genetic = genetic, Phenotype = observed)
+  # Preserve the original model and prediction schemas used by comparison modules.
+  ident <- data.frame(Dataset = dataset, Group = cfg$Group,
+                      Repetition = cfg$Repetition, Fold = cfg$Fold,
+                      SplitID = cfg$SplitID, TaskID = cfg$TaskID, Model = cfg$Model,
+                      Architecture = cfg$Architecture, Learning_rate = cfg$Learning_rate,
+                      L1 = cfg$L1, L2 = cfg$L2, Best_epoch = fit$Best_epoch,
+                      ConfigID = cfg$ConfigID, JobID = fit$JobID)
+  names(ident)[names(ident) == "Group"] <- "Scenario"
+  scenario_control <- control[control$Scenario == cfg$Group, , drop = FALSE]
+  stopifnot(nrow(scenario_control) == 1L)
+  ident$QTL_N <- scenario_control$QTL_N
+  ident$H2_nominal <- scenario_control$H2_nominal
+  prediction_rows[[i]] <- cbind(ident[rep(1L, length(a)), , drop = FALSE], data.frame(ID = ids[a], Observed_Phenotype = observed, True_Genetic_Value = genetic, Predicted_Value = predicted, Status = "ok"))
+  # Keep the archived epoch and initialization diagnostics, not a new training result.
+  epoch_rows[[i]] <- cbind(ident, data.frame(Last_epoch = fit$Last_epoch,
+    Stopped_by_patience = fit$Stopped_by_patience, Hit_epoch_ceiling = fit$Hit_epoch_ceiling,
+    Validation_RMSE = fit$Validation_RMSE, Validation_Pearson = fit$Validation_Pearson,
+    N_epoch_fit = fit$N_epoch_fit, N_epoch_validation = fit$N_epoch_validation,
+    Epoch_validation_seed = fit$Epoch_validation_seed, Epoch_seed = fit$Epoch_seed,
+    Final_fit_seed = fit$Final_fit_seed, Fit_seconds = NA_real_))
+  row <- cbind(ident, data.frame(Epoch_Last = fit$Last_epoch,
+    Epoch_Stopped_by_patience = fit$Stopped_by_patience, Epoch_Hit_ceiling = fit$Hit_epoch_ceiling,
+    Inner_RMSE = cfg$Mean_RMSE, Inner_Pearson = cfg$Mean_Pearson,
+    N_train = fit$N_train, N_test = length(a), N_pred_finite = sum(is.finite(predicted)),
+    N_zero_variance_markers = unname(zero_markers[cfg$SplitID]),
+    Constant_prediction = length(unique(predicted)) == 1L,
+    Epoch_selection_seconds = NA_real_, Final_fit_seconds = NA_real_, Predict_seconds = NA_real_,
+    Elapsed_seconds = fit$Elapsed_seconds, Status = "ok", Error = NA_character_))
+  # Evaluate each target using precisely the original six metric definitions.
+  for (target_name in names(targets)) {
+    target <- targets[[target_name]]
+    constant_prediction <- length(unique(predicted)) == 1L
+    constant_target <- length(unique(target)) == 1L
+    valid_corr <- !constant_prediction && !constant_target
+    valid_slope <- !constant_prediction && !(dataset == "real" && constant_target)
+    values <- c(Pearson = if (valid_corr) cor(predicted, target, method = "pearson") else NA_real_,
+      Spearman = if (valid_corr) cor(predicted, target, method = "spearman") else NA_real_,
+      RMSE = sqrt(mean((predicted - target)^2)), MAE = mean(abs(predicted - target)),
+      Bias = mean(predicted - target),
+      Slope = if (valid_slope) as.numeric(coef(lm(target ~ predicted))[2L]) else NA_real_)
+    ref <- archived_metrics[archived_metrics$TaskID == cfg$TaskID &
+                            archived_metrics$Model == cfg$Model & archived_metrics$Target == target_name, , drop = FALSE]
+    stopifnot(nrow(ref) == 1L, ref$N == length(a),
+              ref$Constant_prediction == constant_prediction, ref$Constant_target == constant_target)
+    expected <- as.numeric(unlist(ref[1L, metric_names], use.names = FALSE))
+    stopifnot(identical(is.finite(values), setNames(is.finite(expected), names(values))))
+    valid <- is.finite(values)
+    stopifnot(all(abs(values[valid] - expected[valid]) <= 1e-8 + 1e-8 * abs(expected[valid])))
+    if (any(valid)) max_metric_difference <- max(max_metric_difference, abs(values[valid] - expected[valid]))
+    for (v in metric_names) {
+      legacy_name <- if (target_name == "BLUP" && v == "Pearson") "BLUP_Correlation" else paste(target_name, v, sep = "_")
+      row[[legacy_name]] <- unname(values[v])
+    }
+  }
+  result_rows[[i]] <- row
+}
+results <- do.call(rbind, result_rows)
+predictions <- do.call(rbind, prediction_rows)
+epoch_selection <- do.call(rbind, epoch_rows)
+rownames(results) <- rownames(predictions) <- rownames(epoch_selection) <- NULL
+stopifnot(nrow(results) == 600L, nrow(predictions) == 120000L,
+          nrow(epoch_selection) == 600L, !anyDuplicated(results[, c("TaskID", "Model")]),
+          !anyDuplicated(predictions[, c("TaskID", "Model", "ID")]))
+final_meta <- list(dataset = dataset, reference_commit = "7c766633400609204ad7e33e5e615339b5fb767b",
+                   selection_sha256 = selection_sha256, final_fit_signature = "230eef17d49c64bd94e1e5480e894bde1afa225217131ed4795f95968ec27a5f",
+                   selected = nrow(s), predictions = nrow(predictions),
+                   epoch_cap = 3000L, patience = 25L, min_delta = 1e-6,
+                   refit_rule = "Reinitialize and train on all outer-analysis individuals for Best_epoch",
+                   training_calls_in_render = 0L, outer_metrics_used_for_selection = FALSE,
+                   max_metric_difference = max_metric_difference,
+                   timing_note = "Only total archived elapsed time is available; phase times are NA")
+FINAL_OUTPUTS_AVAILABLE <- TRUE
+knitr::kable(data.frame(Object = c("Model-task results", "Held-out predictions", "Epoch selections"),
+                         Records = c(nrow(results), nrow(predictions), nrow(epoch_selection))),
+             format = "html", row.names = FALSE, caption = "Recovered final ANN results")
 ```
 
-The final results contain one record per model-task combination, the
-corresponding held-out individual predictions and the selected training epochs.
-
-```{r final-results-save, eval=RUN_ANN}
-# Combine held-out metrics, predictions and epoch selections.
-result_task_rows <- lapply(
-  final_task_results,
-  `[[`,
-  "results"
-)
-
-prediction_task_rows <- lapply(
-  final_task_results,
-  `[[`,
-  "predictions"
-)
-
-epoch_task_rows <- lapply(
-  final_task_results,
-  `[[`,
-  "epoch_selection"
-)
-
-final_task_seconds <- vapply(
-  final_task_results,
-  function(x) x$task_seconds,
-  numeric(1)
-)
-
-
-results <- do.call(rbind, result_task_rows)
-predictions <- do.call(rbind, prediction_task_rows)
-epoch_selection <- do.call(rbind, epoch_task_rows)
-
-rownames(results) <- NULL
-rownames(predictions) <- NULL
-rownames(epoch_selection) <- NULL
-
-run_seconds <-
-  proc.time()[["elapsed"]] - run_start
-
-```
-
-The final run metadata document the selected-epoch refit rule and the stored results.
-
-
-```{r final-run-metadata, eval=RUN_ANN}
-# Preserve the exact selected-epoch refit rule and task identifiers.
-final_meta <- list(
-  dataset = "simulated",
-  analysis = "canonical_simulated_ann",
-  mode = "full",
-  pilot_task = NA_character_,
-  config_id = FINAL_CONFIG_ID,
-  tuning_config_id = ANN_TUNING_CONFIG_ID,
-  seed_global = SEED_GLOBAL,
-  models = MODEL_LEVELS,
-  tuning_max_epochs = MAX_EPOCHS,
-  final_epoch_max_epochs = FINAL_EPOCH_MAX_EPOCHS,
-  patience = PATIENCE,
-  min_delta = MIN_DELTA,
-  early_validation_fraction = EARLY_VALIDATION_FRACTION,
-  final_refit_rule =
-    "Best_epoch selected inside outer-analysis, then refit on all 800",
-  outer_assessment_used_in_tuning = FALSE,
-  outer_assessment_used_in_epoch_selection = FALSE,
-  true_genetic_value_used_in_selection = FALSE,
-  number_tasks = nrow(final_task_table),
-  model_task_rows = nrow(results),
-  prediction_rows = nrow(predictions),
-  epoch_selection_rows = nrow(epoch_selection),
-  torch_version = as.character(packageVersion("torch")),
-  device = ANN_DEVICE_LABEL,
-  cuda_available = cuda_available,
-  parallel_backend = "future::multisession",
-  parallel_workers = ANN_WORKERS,
-  current_session_seconds = run_seconds,
-  checkpoint_task_seconds = sum(final_task_seconds),
-  timestamp = as.character(Sys.time())
-)
-
-```
-
-The following exports belong to the full ANN run and are not executed during ordinary rendering.
-
-
-```{r final-artifacts-export, eval=RUN_ANN}
-# Export final results only in the complete fitting workflow.
-saveRDS(
-  results,
-  FINAL_RESULTS_RDS,
-  compress = "gzip"
-)
-saveRDS(
-  predictions,
-  FINAL_PREDICTIONS_RDS,
-  compress = "gzip"
-)
-saveRDS(
-  epoch_selection,
-  FINAL_EPOCH_RDS,
-  compress = "gzip"
-)
-saveRDS(
-  final_meta,
-  FINAL_RUN_RDS,
-  compress = "gzip"
-)
-
-write.csv(
-  results,
-  FINAL_RESULTS_CSV,
-  row.names = FALSE
-)
-write.csv(
-  predictions,
-  FINAL_PREDICTIONS_CSV,
-  row.names = FALSE
-)
-write.csv(
-  epoch_selection,
-  FINAL_EPOCH_CSV,
-  row.names = FALSE
-)
-```
-
-## 8. ANN genomic predictions
-
-The published analysis uses the previously fitted ANN outputs rather than
-running the networks again. The four saved objects provide model-level
-performance (`results`), individual held-out predictions (`predictions`),
-epoch-selection diagnostics (`epoch_selection`), and execution metadata
-(`final_meta`). Reading these files preserves the evaluated outer splits and
-keeps result presentation separate from model fitting.
-
-```{r saved-final-results}
-# Read the stored model metrics, predictions and epoch-selection results.
-results <- readRDS(FINAL_RESULTS_RDS)
-predictions <- readRDS(FINAL_PREDICTIONS_RDS)
-epoch_selection <- readRDS(FINAL_EPOCH_RDS)
-final_meta <- readRDS(FINAL_RUN_RDS)
-
-```
-
-The reader uses the canonical final-result RDS files and their stored run
-metadata. Their configuration identifiers, content schemas and file digests
-should be checked in a separate read-only audit before publication; the
-workflowr status alone does not establish the integrity of these scientific
-artifacts. No administrative runtime assertions are embedded here.
-
-```{r final-records-summary}
-# Summarize the saved outputs and their unique outer task counts.
-final_output_summary <- data.frame(
-  Object = c(
-    "Model-task results",
-    "Held-out predictions",
-    "Epoch selections"
-  ),
-  Rows = c(
-    nrow(results),
-    nrow(predictions),
-    nrow(epoch_selection)
-  ),
-  Unique_tasks = c(
-    length(unique(results$TaskID)),
-    length(unique(predictions$TaskID)),
-    length(unique(epoch_selection$TaskID))
-  ),
-  stringsAsFactors = FALSE
-)
-
-
-final_output_summary |>
-  knitr::kable(
-    format = "html",
-    caption = "Stored final ANN result structure",
-    row.names = FALSE,
-    table.attr = 'class="table table-striped table-hover table-bordered"'
-  )
-```
-
-The stored benchmark contains **600 model-task results**, **120,000 held-out
-predictions**, and **600 epoch-selection records**. The historical `Status =
-"ok"` field indicates that a fit returned and produced stored predictions; it is
-not interpreted as a formal proof of numerical convergence.
+The data are recovered for every selected task, without excluding any fold.
+`Best_epoch` is the number of epochs used for the final refit; provisional
+validation metrics do not describe the held-out assessment individuals.
 
 ## 9. Predictive performance
 
@@ -3277,6 +1147,10 @@ variant. Their purpose is descriptive: repeated outer folds overlap in the
 individuals used for model fitting, so the 25 values are **not treated as 25
 statistically independent replicates or as inferential uncertainty**.
 
+```{r create-figure-directory, include=FALSE}
+dir.create(file.path(ann_stage, "figures"), recursive = TRUE, showWarnings = FALSE)
+```
+
 ```{r genetic-correlation-figure, fig.cap="Held-out true genetic-value Pearson correlation for the four ANN variants across the 25 outer splits in each scenario. White diamonds indicate model means within scenario."}
 # Visualize split-level Pearson correlations descriptively.
 p_ann_correlation <- ggplot(
@@ -3329,7 +1203,7 @@ print(p_ann_correlation)
 
 ```{r save-ann-correlation-tiff, eval=TRUE, include=FALSE}
 ggsave(
-  "output/simulated/ann/figures/ann_genetic_correlation_by_model.tiff",
+  "output/ann_improvement/E01_joint_tuning/E01H_unified_tuning/tutorial_ann/simulated/figures/ann_genetic_correlation_by_model.tiff",
   plot = p_ann_correlation,
   device = "tiff",
   width = 11,
@@ -3395,7 +1269,7 @@ print(p_ann_rmse)
 
 ```{r save-ann-rmse-tiff, eval=TRUE, include=FALSE}
 ggsave(
-  "output/simulated/ann/figures/ann_genetic_rmse_by_model.tiff",
+  "output/ann_improvement/E01_joint_tuning/E01H_unified_tuning/tutorial_ann/simulated/figures/ann_genetic_rmse_by_model.tiff",
   plot = p_ann_rmse,
   device = "tiff",
   width = 11,
@@ -3406,57 +1280,40 @@ ggsave(
 )
 ```
 
-### 9.4 Overall ANN comparison
+### 9.4 Scenario-specific interpretation
 
-To complement the scenario-specific results, this table averages each
-held-out genetic-value metric across the 150 outer tasks for each ANN variant.
-It reports Pearson and Spearman correlations alongside RMSE and MAE. Because
-the six scenarios differ in their simulated genetic settings, these pooled
-means are descriptive: scenario-level comparisons remain necessary, and the
-summary alone does not establish statistical significance between models.
+For the recovered unified configurations, the combined penalty provides
+substantial improvement over the unregularized ANN in C1. In other scenarios,
+mean genetic-value correlations are closer across variants. The largest
+observed mean does not define a new selection rule; these configurations were
+already selected using internal RMSE. Scenario-specific results are retained
+rather than pooling error magnitudes across different response scales.
+The full matched comparison with GBLUP-A, GBLUP-AD and GBLUP-ADE is reserved
+for the model-comparison module.
 
-```{r overall-ann-summary}
-# Pool scenario-specific held-out genetic-value metrics by ANN variant.
-overall_ann <- aggregate(
-  cbind(
-    Genetic_Pearson,
-    Genetic_Spearman,
-    Genetic_RMSE,
-    Genetic_MAE
-  ) ~ Model,
-  data = ok,
-  FUN = mean,
-  na.rm = TRUE
-)
+## 10. Output artifacts and navigation
 
-overall_ann <- overall_ann[
-  match(MODEL_LEVELS, overall_ann$Model),
-  ,
-  drop = FALSE
-]
+The final records are written in the original schema. The integrated
+artifacts are first produced in a separate directory so the historical
+outputs can be preserved until the two documents have both rendered and
+passed the checks. The integration procedure then installs these artifacts
+at the established final-result paths used by the comparison modules. RDS
+files retain full numeric precision and are the inputs for downstream
+comparisons; CSV files are provided for inspection.
 
-
-knitr::asis_output(paste0(
-  '<div style="max-width:100%; overflow-x:auto;">',
-  as.character(
-    overall_ann |>
-      knitr::kable(
-        format = "html",
-        digits = 4,
-        caption = "Overall ANN performance against true genetic value",
-        row.names = FALSE,
-        table.attr = 'class="table table-striped table-hover table-bordered" style="white-space:nowrap;"'
-      )
-  ),
-  "</div>"
-))
+```{r export-final-results}
+final_dir <- file.path(ann_stage, "final")
+dir.create(final_dir, recursive = TRUE, showWarnings = FALSE)
+output_objects <- list(results = results, predictions = predictions,
+                       epoch_selection = epoch_selection)
+for (nm in names(output_objects)) {
+  stem <- file.path(final_dir, paste0(dataset, "_ann_", nm))
+  saveRDS(output_objects[[nm]], paste0(stem, ".rds"), compress = "gzip")
+  write.csv(output_objects[[nm]], paste0(stem, ".csv"), row.names = FALSE)
+}
+saveRDS(final_meta, file.path(final_dir, paste0(dataset, "_ann_run_metadata.rds")), compress = "gzip")
+write.csv(scenario_performance, file.path(final_dir, "simulated_ann_performance_summary.csv"), row.names = FALSE)
+cat("E01H5_ANN_RENDER_PASS_NO_TRAINING:", dataset, nrow(results), nrow(predictions), "\n")
 ```
 
-Across all outer tasks, the four ANN variants are summarized descriptively
-with the common held-out predictive metrics. Interpretation of regularization
-effects and the complete task-matched comparison with GBLUP-A, GBLUP-AD, and
-GBLUP-ADE are reserved for M05.
-
-## 10. Navigation
-
-[Previous: Pre-validation](simulated_data_validation.html) | [GBLUP-A / GBLUP-AD / GBLUP-ADE](simulated_data_gblup.html) | [Next: Model comparison](simulated_data_comparison.html)
+[Previous: ANN hyperparameter tuning](simulated_data_ann_tuning.html) | [GBLUP](simulated_data_gblup.html) | [Next: Model comparison](simulated_data_comparison.html)

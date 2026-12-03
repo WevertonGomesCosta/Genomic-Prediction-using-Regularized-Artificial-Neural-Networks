@@ -1,0 +1,2630 @@
+<!DOCTYPE html>
+
+<html>
+
+<head>
+
+<meta charset="utf-8" />
+<meta name="generator" content="pandoc" />
+<meta http-equiv="X-UA-Compatible" content="IE=EDGE" />
+
+
+<meta name="author" content="Weverton Gomes da Costa" />
+
+<meta name="date" content="2026-12-03" />
+
+<title>Simulated data: ANN hyperparameter tuning</title>
+
+<script src="site_libs/header-attrs-2.30/header-attrs.js"></script>
+<script src="site_libs/jquery-3.6.0/jquery-3.6.0.min.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link href="site_libs/bootstrap-3.3.5/css/flatly.min.css" rel="stylesheet" />
+<script src="site_libs/bootstrap-3.3.5/js/bootstrap.min.js"></script>
+<script src="site_libs/bootstrap-3.3.5/shim/html5shiv.min.js"></script>
+<script src="site_libs/bootstrap-3.3.5/shim/respond.min.js"></script>
+<style>h1 {font-size: 34px;}
+       h1.title {font-size: 38px;}
+       h2 {font-size: 30px;}
+       h3 {font-size: 24px;}
+       h4 {font-size: 18px;}
+       h5 {font-size: 16px;}
+       h6 {font-size: 12px;}
+       code {color: inherit; background-color: rgba(0, 0, 0, 0.04);}
+       pre:not([class]) { background-color: white }</style>
+<script src="site_libs/jqueryui-1.13.2/jquery-ui.min.js"></script>
+<link href="site_libs/tocify-1.9.1/jquery.tocify.css" rel="stylesheet" />
+<script src="site_libs/tocify-1.9.1/jquery.tocify.js"></script>
+<script src="site_libs/navigation-1.1/tabsets.js"></script>
+<script src="site_libs/navigation-1.1/codefolding.js"></script>
+<script src="site_libs/navigation-1.1/sourceembed.js"></script>
+<link href="site_libs/highlightjs-9.12.0/textmate.css" rel="stylesheet" />
+<script src="site_libs/highlightjs-9.12.0/highlight.js"></script>
+<link href="site_libs/font-awesome-6.5.2/css/all.min.css" rel="stylesheet" />
+<link href="site_libs/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet" />
+
+<link rel="icon" href="https://github.com/workflowr/workflowr-assets/raw/main/img/reproducible.png">
+<!-- Add a small amount of space between sections. -->
+<style type="text/css">
+div.section {
+  padding-top: 12px;
+}
+</style>
+
+
+
+<style type="text/css">
+  code{white-space: pre-wrap;}
+  span.smallcaps{font-variant: small-caps;}
+  span.underline{text-decoration: underline;}
+  div.column{display: inline-block; vertical-align: top; width: 50%;}
+  div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+  ul.task-list{list-style: none;}
+    </style>
+
+<style type="text/css">code{white-space: pre;}</style>
+<script type="text/javascript">
+if (window.hljs) {
+  hljs.configure({languages: []});
+  hljs.initHighlightingOnLoad();
+  if (document.readyState && document.readyState === "complete") {
+    window.setTimeout(function() { hljs.initHighlighting(); }, 0);
+  }
+}
+</script>
+
+
+
+
+<style type="text/css">
+#rmd-source-code {
+  display: none;
+}
+</style>
+
+
+
+
+
+<style type = "text/css">
+.main-container {
+  max-width: 940px;
+  margin-left: auto;
+  margin-right: auto;
+}
+img {
+  max-width:100%;
+}
+.tabbed-pane {
+  padding-top: 12px;
+}
+.html-widget {
+  margin-bottom: 20px;
+}
+button.code-folding-btn:focus {
+  outline: none;
+}
+summary {
+  display: list-item;
+}
+details > summary > p:only-child {
+  display: inline;
+}
+pre code {
+  padding: 0;
+}
+</style>
+
+
+<style type="text/css">
+.dropdown-submenu {
+  position: relative;
+}
+.dropdown-submenu>.dropdown-menu {
+  top: 0;
+  left: 100%;
+  margin-top: -6px;
+  margin-left: -1px;
+  border-radius: 0 6px 6px 6px;
+}
+.dropdown-submenu:hover>.dropdown-menu {
+  display: block;
+}
+.dropdown-submenu>a:after {
+  display: block;
+  content: " ";
+  float: right;
+  width: 0;
+  height: 0;
+  border-color: transparent;
+  border-style: solid;
+  border-width: 5px 0 5px 5px;
+  border-left-color: #cccccc;
+  margin-top: 5px;
+  margin-right: -10px;
+}
+.dropdown-submenu:hover>a:after {
+  border-left-color: #adb5bd;
+}
+.dropdown-submenu.pull-left {
+  float: none;
+}
+.dropdown-submenu.pull-left>.dropdown-menu {
+  left: -100%;
+  margin-left: 10px;
+  border-radius: 6px 0 6px 6px;
+}
+</style>
+
+<script type="text/javascript">
+// manage active state of menu based on current page
+$(document).ready(function () {
+  // active menu anchor
+  href = window.location.pathname
+  href = href.substr(href.lastIndexOf('/') + 1)
+  if (href === "")
+    href = "index.html";
+  var menuAnchor = $('a[href="' + href + '"]');
+
+  // mark the anchor link active (and if it's in a dropdown, also mark that active)
+  var dropdown = menuAnchor.closest('li.dropdown');
+  if (window.bootstrap) { // Bootstrap 4+
+    menuAnchor.addClass('active');
+    dropdown.find('> .dropdown-toggle').addClass('active');
+  } else { // Bootstrap 3
+    menuAnchor.parent().addClass('active');
+    dropdown.addClass('active');
+  }
+
+  // Navbar adjustments
+  var navHeight = $(".navbar").first().height() + 15;
+  var style = document.createElement('style');
+  var pt = "padding-top: " + navHeight + "px; ";
+  var mt = "margin-top: -" + navHeight + "px; ";
+  var css = "";
+  // offset scroll position for anchor links (for fixed navbar)
+  for (var i = 1; i <= 6; i++) {
+    css += ".section h" + i + "{ " + pt + mt + "}\n";
+  }
+  style.innerHTML = "body {" + pt + "padding-bottom: 40px; }\n" + css;
+  document.head.appendChild(style);
+});
+</script>
+
+<!-- tabsets -->
+
+<style type="text/css">
+.tabset-dropdown > .nav-tabs {
+  display: inline-table;
+  max-height: 500px;
+  min-height: 44px;
+  overflow-y: auto;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+}
+
+.tabset-dropdown > .nav-tabs > li.active:before, .tabset-dropdown > .nav-tabs.nav-tabs-open:before {
+  content: "\e259";
+  font-family: 'Glyphicons Halflings';
+  display: inline-block;
+  padding: 10px;
+  border-right: 1px solid #ddd;
+}
+
+.tabset-dropdown > .nav-tabs.nav-tabs-open > li.active:before {
+  content: "\e258";
+  font-family: 'Glyphicons Halflings';
+  border: none;
+}
+
+.tabset-dropdown > .nav-tabs > li.active {
+  display: block;
+}
+
+.tabset-dropdown > .nav-tabs > li > a,
+.tabset-dropdown > .nav-tabs > li > a:focus,
+.tabset-dropdown > .nav-tabs > li > a:hover {
+  border: none;
+  display: inline-block;
+  border-radius: 4px;
+  background-color: transparent;
+}
+
+.tabset-dropdown > .nav-tabs.nav-tabs-open > li {
+  display: block;
+  float: none;
+}
+
+.tabset-dropdown > .nav-tabs > li {
+  display: none;
+}
+</style>
+
+<!-- code folding -->
+<style type="text/css">
+.code-folding-btn { margin-bottom: 4px; }
+</style>
+
+
+
+<style type="text/css">
+
+#TOC {
+  margin: 25px 0px 20px 0px;
+}
+@media (max-width: 768px) {
+#TOC {
+  position: relative;
+  width: 100%;
+}
+}
+
+@media print {
+.toc-content {
+  /* see https://github.com/w3c/csswg-drafts/issues/4434 */
+  float: right;
+}
+}
+
+.toc-content {
+  padding-left: 30px;
+  padding-right: 40px;
+}
+
+div.main-container {
+  max-width: 1200px;
+}
+
+div.tocify {
+  width: 20%;
+  max-width: 260px;
+  max-height: 85%;
+}
+
+@media (min-width: 768px) and (max-width: 991px) {
+  div.tocify {
+    width: 25%;
+  }
+}
+
+@media (max-width: 767px) {
+  div.tocify {
+    width: 100%;
+    max-width: none;
+  }
+}
+
+.tocify ul, .tocify li {
+  line-height: 20px;
+}
+
+.tocify-subheader .tocify-item {
+  font-size: 0.90em;
+}
+
+.tocify .list-group-item {
+  border-radius: 0px;
+}
+
+
+</style>
+
+
+
+</head>
+
+<body>
+
+
+<div class="container-fluid main-container">
+
+
+<!-- setup 3col/9col grid for toc_float and main content  -->
+<div class="row">
+<div class="col-xs-12 col-sm-4 col-md-3">
+<div id="TOC" class="tocify">
+</div>
+</div>
+
+<div class="toc-content col-xs-12 col-sm-8 col-md-9">
+
+
+
+
+<div class="navbar navbar-default  navbar-fixed-top" role="navigation">
+  <div class="container">
+    <div class="navbar-header">
+      <button type="button" class="navbar-toggle collapsed" data-toggle="collapse" data-bs-toggle="collapse" data-target="#navbar" data-bs-target="#navbar">
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+      <a class="navbar-brand" href="index.html">Regularized ANN Genomic Prediction</a>
+    </div>
+    <div id="navbar" class="navbar-collapse collapse">
+      <ul class="nav navbar-nav">
+        <li>
+  <a href="index.html">Home</a>
+</li>
+<li class="dropdown">
+  <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+    Simulated data
+     
+    <span class="caret"></span>
+  </a>
+  <ul class="dropdown-menu" role="menu">
+    <li>
+      <a href="simulated_data_audit.html">Data preprocessing</a>
+    </li>
+    <li>
+      <a href="simulated_data_validation.html">Pre-validation</a>
+    </li>
+    <li>
+      <a href="simulated_data_gblup.html">GBLUP A / AD / ADE</a>
+    </li>
+    <li>
+      <a href="simulated_data_ann_tuning.html">ANN hyperparameter tuning</a>
+    </li>
+    <li>
+      <a href="simulated_data_ann.html">ANN</a>
+    </li>
+    <li>
+      <a href="simulated_data_comparison.html">Model comparison</a>
+    </li>
+  </ul>
+</li>
+<li class="dropdown">
+  <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+    Real data
+     
+    <span class="caret"></span>
+  </a>
+  <ul class="dropdown-menu" role="menu">
+    <li>
+      <a href="real_data_phenotype.html">1. Phenotypes</a>
+    </li>
+    <li>
+      <a href="real_data_audit.html">2. Data preprocessing</a>
+    </li>
+    <li>
+      <a href="real_data_validation.html">3. Pre-validation</a>
+    </li>
+    <li>
+      <a href="real_data_gblup.html">4A. GBLUP A / AD / ADE</a>
+    </li>
+    <li>
+      <a href="real_data_ann_tuning.html">4B. ANN hyperparameter tuning</a>
+    </li>
+    <li>
+      <a href="real_data_ann.html">4B. Regularized ANN</a>
+    </li>
+    <li>
+      <a href="real_data_comparison.html">5. Model comparison</a>
+    </li>
+  </ul>
+</li>
+<li>
+  <a href="about.html">About</a>
+</li>
+<li>
+  <a href="license.html">License</a>
+</li>
+      </ul>
+      <ul class="nav navbar-nav navbar-right">
+        <li>
+  <a href="https://github.com/WevertonGomesCosta/Genomic-Prediction-using-Regularized-Artificial-Neural-Networks">
+    <span class="fa fa-github"></span>
+     
+    Source code
+  </a>
+</li>
+      </ul>
+    </div><!--/.nav-collapse -->
+  </div><!--/.container -->
+</div><!--/.navbar -->
+
+<div id="header">
+
+<div class="btn-group pull-right float-right">
+<button type="button" class="btn btn-default btn-xs btn-secondary btn-sm dropdown-toggle" data-toggle="dropdown" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><span>Code</span> <span class="caret"></span></button>
+<ul class="dropdown-menu dropdown-menu-right" style="min-width: 50px;">
+<li><a id="rmd-show-all-code" href="#">Show All Code</a></li>
+<li><a id="rmd-hide-all-code" href="#">Hide All Code</a></li>
+<li role="separator" class="divider"></li>
+<li><a id="rmd-download-source" href="#">Download Rmd</a></li>
+</ul>
+</div>
+
+
+
+<h1 class="title toc-ignore">Simulated data: ANN hyperparameter
+tuning</h1>
+<h4 class="author">Weverton Gomes da Costa</h4>
+<h4 class="date">2026-12-03</h4>
+
+</div>
+
+
+<p>
+<button type="button" class="btn btn-default btn-workflowr btn-workflowr-report" data-toggle="collapse" data-target="#workflowr-report">
+<span class="glyphicon glyphicon-list" aria-hidden="true"></span>
+workflowr <span class="glyphicon glyphicon-exclamation-sign text-danger"
+aria-hidden="true"></span>
+</button>
+</p>
+<div id="workflowr-report" class="collapse">
+<ul class="nav nav-tabs">
+<li class="active">
+<a data-toggle="tab" href="#summary">Summary</a>
+</li>
+<li>
+<a data-toggle="tab" href="#checks"> Checks <span
+class="glyphicon glyphicon-exclamation-sign text-danger"
+aria-hidden="true"></span> </a>
+</li>
+<li>
+<a data-toggle="tab" href="#versions">Past versions</a>
+</li>
+</ul>
+<div class="tab-content">
+<div id="summary" class="tab-pane fade in active">
+<p>
+<strong>Last updated:</strong> 2026-12-03
+</p>
+<p>
+<strong>Checks:</strong> <span
+class="glyphicon glyphicon-ok text-success" aria-hidden="true"></span> 6
+<span class="glyphicon glyphicon-exclamation-sign text-danger"
+aria-hidden="true"></span> 1
+</p>
+<p>
+<strong>Knit directory:</strong>
+<code>Genomic-Prediction-using-Regularized-Artificial-Neural-Networks/</code>
+<span class="glyphicon glyphicon-question-sign" aria-hidden="true"
+title="This is the local directory in which the code in this file was executed.">
+</span>
+</p>
+<p>
+This reproducible <a href="https://rmarkdown.rstudio.com">R Markdown</a>
+analysis was created with <a
+  href="https://github.com/workflowr/workflowr">workflowr</a> (version
+1.7.2). The <em>Checks</em> tab describes the reproducibility checks
+that were applied when the results were created. The <em>Past
+versions</em> tab lists the development history.
+</p>
+<hr>
+</div>
+<div id="checks" class="tab-pane fade">
+<div class="panel-group" id="workflowr-checks">
+<div class="panel panel-default">
+<div class="panel-heading">
+<p class="panel-title">
+<a data-toggle="collapse" data-parent="#workflowr-checks" href="#strongRMarkdownfilestronguncommittedchanges">
+<span class="glyphicon glyphicon-exclamation-sign text-danger"
+aria-hidden="true"></span> <strong>R Markdown file:</strong> uncommitted
+changes </a>
+</p>
+</div>
+<div id="strongRMarkdownfilestronguncommittedchanges" class="panel-collapse collapse">
+<div class="panel-body">
+<p>The R Markdown is untracked by Git. To know which version of the R
+Markdown file created these results, you’ll want to first commit it to
+the Git repo. If you’re still working on the analysis, you can ignore
+this warning. When you’re finished, you can run
+<code>wflow_publish</code> to commit the R Markdown file and build the
+HTML.</p>
+</div>
+</div>
+</div>
+<div class="panel panel-default">
+<div class="panel-heading">
+<p class="panel-title">
+<a data-toggle="collapse" data-parent="#workflowr-checks" href="#strongEnvironmentstrongempty">
+<span class="glyphicon glyphicon-ok text-success"
+aria-hidden="true"></span> <strong>Environment:</strong> empty </a>
+</p>
+</div>
+<div id="strongEnvironmentstrongempty" class="panel-collapse collapse">
+<div class="panel-body">
+<p>Great job! The global environment was empty. Objects defined in the
+global environment can affect the analysis in your R Markdown file in
+unknown ways. For reproduciblity it’s best to always run the code in an
+empty environment.</p>
+</div>
+</div>
+</div>
+<div class="panel panel-default">
+<div class="panel-heading">
+<p class="panel-title">
+<a data-toggle="collapse" data-parent="#workflowr-checks" href="#strongSeedstrongcodesetseed20260821code">
+<span class="glyphicon glyphicon-ok text-success"
+aria-hidden="true"></span> <strong>Seed:</strong>
+<code>set.seed(20260821)</code> </a>
+</p>
+</div>
+<div id="strongSeedstrongcodesetseed20260821code" class="panel-collapse collapse">
+<div class="panel-body">
+<p>The command <code>set.seed(20260821)</code> was run prior to running
+the code in the R Markdown file. Setting a seed ensures that any results
+that rely on randomness, e.g. subsampling or permutations, are
+reproducible.</p>
+</div>
+</div>
+</div>
+<div class="panel panel-default">
+<div class="panel-heading">
+<p class="panel-title">
+<a data-toggle="collapse" data-parent="#workflowr-checks" href="#strongSessioninformationstrongrecorded">
+<span class="glyphicon glyphicon-ok text-success"
+aria-hidden="true"></span> <strong>Session information:</strong>
+recorded </a>
+</p>
+</div>
+<div id="strongSessioninformationstrongrecorded" class="panel-collapse collapse">
+<div class="panel-body">
+<p>Great job! Recording the operating system, R version, and package
+versions is critical for reproducibility.</p>
+</div>
+</div>
+</div>
+<div class="panel panel-default">
+<div class="panel-heading">
+<p class="panel-title">
+<a data-toggle="collapse" data-parent="#workflowr-checks" href="#strongCachestrongnone">
+<span class="glyphicon glyphicon-ok text-success"
+aria-hidden="true"></span> <strong>Cache:</strong> none </a>
+</p>
+</div>
+<div id="strongCachestrongnone" class="panel-collapse collapse">
+<div class="panel-body">
+<p>Nice! There were no cached chunks for this analysis, so you can be
+confident that you successfully produced the results during this
+run.</p>
+</div>
+</div>
+</div>
+<div class="panel panel-default">
+<div class="panel-heading">
+<p class="panel-title">
+<a data-toggle="collapse" data-parent="#workflowr-checks" href="#strongFilepathsstrongrelative">
+<span class="glyphicon glyphicon-ok text-success"
+aria-hidden="true"></span> <strong>File paths:</strong> relative </a>
+</p>
+</div>
+<div id="strongFilepathsstrongrelative" class="panel-collapse collapse">
+<div class="panel-body">
+<p>Great job! Using relative paths to the files within your workflowr
+project makes it easier to run your code on other machines.</p>
+</div>
+</div>
+</div>
+<div class="panel panel-default">
+<div class="panel-heading">
+<p class="panel-title">
+<a data-toggle="collapse" data-parent="#workflowr-checks" href="#strongRepositoryversionstrongahrefhttpsgithubcomWevertonGomesCostaGenomicPredictionusingRegularizedArtificialNeuralNetworkstree7c766633400609204ad7e33e5e615339b5fb767btargetblank7c76663a">
+<span class="glyphicon glyphicon-ok text-success"
+aria-hidden="true"></span> <strong>Repository version:</strong>
+<a href="https://github.com/WevertonGomesCosta/Genomic-Prediction-using-Regularized-Artificial-Neural-Networks/tree/7c766633400609204ad7e33e5e615339b5fb767b" target="_blank">7c76663</a>
+</a>
+</p>
+</div>
+<div id="strongRepositoryversionstrongahrefhttpsgithubcomWevertonGomesCostaGenomicPredictionusingRegularizedArtificialNeuralNetworkstree7c766633400609204ad7e33e5e615339b5fb767btargetblank7c76663a" class="panel-collapse collapse">
+<div class="panel-body">
+<p>
+Great! You are using Git for version control. Tracking code development
+and connecting the code version to the results is critical for
+reproducibility.
+</p>
+<p>
+The results in this page were generated with repository version
+<a href="https://github.com/WevertonGomesCosta/Genomic-Prediction-using-Regularized-Artificial-Neural-Networks/tree/7c766633400609204ad7e33e5e615339b5fb767b" target="_blank">7c76663</a>.
+See the <em>Past versions</em> tab to see a history of the changes made
+to the R Markdown and HTML files.
+</p>
+<p>
+Note that you need to be careful to ensure that all relevant files for
+the analysis have been committed to Git prior to generating the results
+(you can use <code>wflow_publish</code> or
+<code>wflow_git_commit</code>). workflowr only checks the R Markdown
+file, but you know if there are other scripts or data files that it
+depends on. Below is the status of the Git repository when the results
+were generated:
+</p>
+<pre><code>
+Ignored files:
+    Ignored:    .Rhistory
+    Ignored:    .Rproj.user/
+    Ignored:    .github/
+    Ignored:    CONTRIBUTING.md
+    Ignored:    data/dados_reais/geno_real.rds
+    Ignored:    output/real/ann/figures/
+    Ignored:    output/real/audit/figures/
+    Ignored:    output/real/comparison/figures/
+    Ignored:    output/real/gblup/figures/
+    Ignored:    output/real/phenotype/figures/
+    Ignored:    output/simulated/ann/figures/
+    Ignored:    output/simulated/audit/figures/
+    Ignored:    output/simulated/comparison/figures/
+    Ignored:    output/simulated/gblup/figures/
+    Ignored:    output/simulated/validation/figures/
+    Ignored:    renv/library/
+    Ignored:    renv/staging/
+
+Untracked files:
+    Untracked:  analysis/real_data_ann_tuning.Rmd
+    Untracked:  analysis/simulated_data_ann_tuning.Rmd
+    Untracked:  output/ann_improvement/
+
+</code></pre>
+<p>
+Note that any generated files, e.g. HTML, png, CSS, etc., are not
+included in this status report because it is ok for generated content to
+have uncommitted changes.
+</p>
+</div>
+</div>
+</div>
+</div>
+<hr>
+</div>
+<div id="versions" class="tab-pane fade">
+<p>
+There are no past versions. Publish this analysis with
+<code>wflow_publish()</code> to start tracking its development.
+</p>
+<hr>
+</div>
+</div>
+</div>
+<div id="purpose" class="section level2">
+<h2>1. Purpose</h2>
+<p>This module selects hyperparameters for four feed-forward genomic
+prediction models: <code>ANN_0</code>, <code>ANN_L1</code>,
+<code>ANN_L2</code> and <code>ANN_L1_L2</code>. It is separated from <a
+href="simulated_data_ann.html">final ANN fitting and evaluation</a>
+because the nested search is computationally expensive. Routine
+rendering restores the completed internal evaluations rather than
+training the networks again.</p>
+<p>The definitive search combines the distinct configurations evaluated
+during the development of the tuning procedure. Candidate sets were
+assembled through an initial conditional search and subsequent joint
+searches with expanded and refined domains. The resulting set is
+task-specific; it is neither a complete factorial grid nor a single
+prospectively sampled uniform grid. Duplicate configurations in the same
+task were evaluated only once in the consolidated results. The
+historical search stages remain documented separately; the selection
+here treats every evaluated configuration as part of one candidate
+set.</p>
+<p>Each regularization variant selects its own architecture, learning
+rate and applicable penalty coefficients. Only internal assessment RMSE
+and the specified tie-breakers determine selection. No outer-assessment
+response or external predictive metric is used to choose a
+configuration. The search was refined retrospectively, so the existing
+outer folds are not a new independent validation of the resulting
+procedure.</p>
+</div>
+<div id="computational-environment" class="section level2">
+<h2>2. Computational environment</h2>
+<p>The normal build uses <code>knitr</code>, <code>ggplot2</code>,
+<code>ggthemes</code> and <code>digest</code> (for SHA-256
+verification). <code>torch</code> is needed only to reproduce the
+expensive inner fits. The training code is included below as
+non-evaluated chunks; it is never called by ordinary rendering.</p>
+<pre class="r"><code>library(knitr)
+library(ggplot2)
+library(ggthemes)</code></pre>
+</div>
+<div id="input-data" class="section level2">
+<h2>3. Input data</h2>
+<p>The same six simulation scenarios and 1,000 individuals with 4,010
+markers are retained. Phenotypes are the internal tuning responses. True
+genetic values are not used for tuning.</p>
+<pre class="r"><code>dataset &lt;- &quot;simulated&quot;
+common &lt;- readRDS(&quot;output/simulated/audit/preprocessed_simulated_common.rds&quot;)
+cv &lt;- readRDS(&quot;output/simulated/validation/simulated_cv_design.rds&quot;)
+geno &lt;- common$genotype_m101
+ids &lt;- seq_len(nrow(geno))
+groups &lt;- colnames(common$phenotype)
+phenotype &lt;- common$phenotype
+base &lt;- &quot;output/ann_improvement/E01_joint_tuning&quot;
+unified_dir &lt;- file.path(base, &quot;E01H_unified_tuning&quot;)
+output_dir &lt;- file.path(unified_dir, &quot;tutorial_tuning&quot;, dataset)
+tasks &lt;- read.csv(file.path(base, &quot;design&quot;, &quot;task_manifest.csv&quot;))
+tasks &lt;- tasks[tasks$Dataset == dataset, , drop = FALSE]
+seeds &lt;- read.csv(file.path(base, &quot;design&quot;, &quot;inner_seed_manifest.csv&quot;))
+seeds &lt;- seeds[seeds$Dataset == dataset, , drop = FALSE]
+stopifnot(nrow(geno) == 1000L, ncol(geno) == 4010L,
+          length(unique(ids)) == 1000L, nrow(tasks) == 150L,
+          nrow(seeds) == 2400L, length(cv$outer_splits) == 25L)
+knitr::kable(data.frame(Individuals = nrow(geno), Markers = ncol(geno),
+                         Groups = length(groups), Tasks = nrow(tasks),
+                         Outer_splits = length(cv$outer_splits)),
+             row.names = FALSE, caption = &quot;Genomic data and fixed validation design&quot;)</code></pre>
+<table>
+<caption>Genomic data and fixed validation design</caption>
+<thead>
+<tr class="header">
+<th align="right">Individuals</th>
+<th align="right">Markers</th>
+<th align="right">Groups</th>
+<th align="right">Tasks</th>
+<th align="right">Outer_splits</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="right">1000</td>
+<td align="right">4010</td>
+<td align="right">6</td>
+<td align="right">150</td>
+<td align="right">25</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div id="network-architecture-and-regularization"
+class="section level2">
+<h2>4. Network architecture and regularization</h2>
+<p>A feed-forward network maps a vector of standardized marker scores to
+one continuous prediction. Hidden layers use ReLU; the output layer is
+linear. For the fitting subset, the loss is the mean squared error in
+the standardized response plus explicit L1 and/or L2 penalties on weight
+matrices (not biases).</p>
+<p><span class="math display">\[\mathcal{L}=\frac{1}{n}\sum_i(y_i^*-\hat
+y_i^*)^2 +
+\lambda_1\sum_l\|W_l\|_1+\frac{\lambda_2}{2}\sum_l\|W_l\|_F^2.\]</span></p>
+<p>Here, <span class="math inline">\(n\)</span> is the number of fitting
+individuals, <span class="math inline">\(y_i^*\)</span> and <span
+class="math inline">\(\hat y_i^*\)</span> are the standardized response
+and its prediction, and <span class="math inline">\(W_l\)</span> is the
+weight matrix of layer <span class="math inline">\(l\)</span> (including
+the output layer). The L1 term is the entrywise sum of absolute weights;
+the L2 term is the sum of squared weights, multiplied by <span
+class="math inline">\(\lambda_2/2\)</span>, exactly as implemented
+below. Biases are excluded from both penalties. The four variants differ
+by whether each coefficient is zero or positive.</p>
+<pre class="r"><code>models &lt;- c(&quot;ANN_0&quot;, &quot;ANN_L1&quot;, &quot;ANN_L2&quot;, &quot;ANN_L1_L2&quot;)
+knitr::kable(data.frame(Model = models,
+                         L1 = c(&quot;Zero&quot;, &quot;Positive&quot;, &quot;Zero&quot;, &quot;Positive&quot;),
+                         L2 = c(&quot;Zero&quot;, &quot;Zero&quot;, &quot;Positive&quot;, &quot;Positive&quot;)),
+             row.names = FALSE, caption = &quot;Explicit weight regularization&quot;)</code></pre>
+<table>
+<caption>Explicit weight regularization</caption>
+<thead>
+<tr class="header">
+<th align="left">Model</th>
+<th align="left">L1</th>
+<th align="left">L2</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">ANN_0</td>
+<td align="left">Zero</td>
+<td align="left">Zero</td>
+</tr>
+<tr class="even">
+<td align="left">ANN_L1</td>
+<td align="left">Positive</td>
+<td align="left">Zero</td>
+</tr>
+<tr class="odd">
+<td align="left">ANN_L2</td>
+<td align="left">Zero</td>
+<td align="left">Positive</td>
+</tr>
+<tr class="even">
+<td align="left">ANN_L1_L2</td>
+<td align="left">Positive</td>
+<td align="left">Positive</td>
+</tr>
+</tbody>
+</table>
+<p>The following architecture definitions reproduce the nine
+configurations used in the archived evaluations.</p>
+<pre class="r"><code>ARCHITECTURES &lt;- list(
+  `2` = c(2L),
+  `4` = c(4L),
+  `8` = c(8L),
+  `16` = c(16L),
+  `32` = c(32L),
+  `8-4` = c(8L, 4L),
+  `16-8` = c(16L, 8L),
+  `32-16` = c(32L, 16L),
+  `64-32` = c(64L, 32L)
+)
+architecture_table &lt;- data.frame(
+  Architecture = names(ARCHITECTURES),
+  Hidden_layers = lengths(ARCHITECTURES),
+  Parameters = vapply(ARCHITECTURES, function(h) {
+    sum(c(ncol(geno), h) * c(h, 1L) + c(h, 1L))
+  }, numeric(1)))
+knitr::kable(architecture_table, row.names = FALSE, caption = &quot;Hidden layers and trainable parameters&quot;)</code></pre>
+<table>
+<caption>Hidden layers and trainable parameters</caption>
+<thead>
+<tr class="header">
+<th align="left">Architecture</th>
+<th align="right">Hidden_layers</th>
+<th align="right">Parameters</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">2</td>
+<td align="right">1</td>
+<td align="right">8025</td>
+</tr>
+<tr class="even">
+<td align="left">4</td>
+<td align="right">1</td>
+<td align="right">16049</td>
+</tr>
+<tr class="odd">
+<td align="left">8</td>
+<td align="right">1</td>
+<td align="right">32097</td>
+</tr>
+<tr class="even">
+<td align="left">16</td>
+<td align="right">1</td>
+<td align="right">64193</td>
+</tr>
+<tr class="odd">
+<td align="left">32</td>
+<td align="right">1</td>
+<td align="right">128385</td>
+</tr>
+<tr class="even">
+<td align="left">8-4</td>
+<td align="right">2</td>
+<td align="right">32129</td>
+</tr>
+<tr class="odd">
+<td align="left">16-8</td>
+<td align="right">2</td>
+<td align="right">64321</td>
+</tr>
+<tr class="even">
+<td align="left">32-16</td>
+<td align="right">2</td>
+<td align="right">128897</td>
+</tr>
+<tr class="odd">
+<td align="left">64-32</td>
+<td align="right">2</td>
+<td align="right">258817</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div id="hyperparameter-search-space" class="section level2">
+<h2>5. Hyperparameter search space</h2>
+<div id="investigated-domain" class="section level3">
+<h3>5.1. Investigated domain</h3>
+<p>The domain includes six learning rates, nine positive L1 values and
+seven positive L2 values. Zero is used for an inactive penalty. Only the
+combinations actually evaluated are included, with one row per task and
+configuration.</p>
+<pre class="r"><code>knitr::kable(data.frame(
+  Hyperparameter = c(&quot;Architecture&quot;, &quot;Learning rate&quot;, &quot;L1&quot;, &quot;L2&quot;),
+  Values = c(paste(names(ARCHITECTURES), collapse = &quot;, &quot;),
+             &quot;0.00003125, 0.0000625, 0.000125, 0.00025, 0.0005, 0.001&quot;,
+             &quot;0, 0.000001, 0.00001, 0.0001, 0.0003, 0.001, 0.003, 0.01, 0.03, 0.1&quot;,
+             &quot;0, 0.000001, 0.00001, 0.0001, 0.001, 0.01, 0.03, 0.1&quot;)),
+  row.names = FALSE, caption = &quot;Values investigated across the unified search&quot;)</code></pre>
+<table>
+<caption>Values investigated across the unified search</caption>
+<colgroup>
+<col width="18%" />
+<col width="81%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th align="left">Hyperparameter</th>
+<th align="left">Values</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">Architecture</td>
+<td align="left">2, 4, 8, 16, 32, 8-4, 16-8, 32-16, 64-32</td>
+</tr>
+<tr class="even">
+<td align="left">Learning rate</td>
+<td align="left">0.00003125, 0.0000625, 0.000125, 0.00025, 0.0005,
+0.001</td>
+</tr>
+<tr class="odd">
+<td align="left">L1</td>
+<td align="left">0, 0.000001, 0.00001, 0.0001, 0.0003, 0.001, 0.003,
+0.01, 0.03, 0.1</td>
+</tr>
+<tr class="even">
+<td align="left">L2</td>
+<td align="left">0, 0.000001, 0.00001, 0.0001, 0.001, 0.01, 0.03,
+0.1</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div id="actual-candidate-configurations" class="section level3">
+<h3>5.2. Actual candidate configurations</h3>
+<p>The consolidated candidate table is the source of the exact search
+schedule. The schedule contains only identities and hyperparameters; its
+construction below does not read external performance or modify the
+candidate set.</p>
+<pre class="r"><code>candidate_summary &lt;- read.csv(file.path(unified_dir, &quot;candidate_summary.csv&quot;),
+                              colClasses = c(Architecture = &quot;character&quot;),
+                              na.strings = c(&quot;NA&quot;, &quot;NaN&quot;, &quot;&quot;))
+candidate_summary &lt;- candidate_summary[candidate_summary$Dataset == dataset, , drop = FALSE]
+identity_columns &lt;- c(&quot;Dataset&quot;, &quot;Group&quot;, &quot;Repetition&quot;, &quot;Fold&quot;, &quot;SplitID&quot;, &quot;TaskID&quot;)
+config_columns &lt;- c(&quot;ConfigID&quot;, &quot;Model&quot;, &quot;Architecture&quot;, &quot;Learning_rate&quot;, &quot;L1&quot;, &quot;L2&quot;, &quot;TieBreakID&quot;)
+candidate_grid &lt;- candidate_summary[, c(identity_columns, config_columns)]
+stopifnot(!anyDuplicated(candidate_grid[, c(&quot;TaskID&quot;, &quot;ConfigID&quot;)]),
+          setequal(candidate_grid$TaskID, tasks$TaskID),
+          all(candidate_grid$Model %in% models),
+          all(candidate_grid$Architecture %in% names(ARCHITECTURES)))
+# Count evaluated combinations, not hypothetical Cartesian products.
+coverage &lt;- aggregate(ConfigID ~ Group + Model, candidate_grid, length)
+names(coverage)[3] &lt;- &quot;Candidates&quot;
+coverage$Inner_fits &lt;- 4L * coverage$Candidates
+knitr::kable(coverage, row.names = FALSE, caption = &quot;Number of evaluated candidates and inner fits&quot;)</code></pre>
+<table>
+<caption>Number of evaluated candidates and inner fits</caption>
+<thead>
+<tr class="header">
+<th align="left">Group</th>
+<th align="left">Model</th>
+<th align="right">Candidates</th>
+<th align="right">Inner_fits</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">C1</td>
+<td align="left">ANN_0</td>
+<td align="right">1200</td>
+<td align="right">4800</td>
+</tr>
+<tr class="even">
+<td align="left">C2</td>
+<td align="left">ANN_0</td>
+<td align="right">1200</td>
+<td align="right">4800</td>
+</tr>
+<tr class="odd">
+<td align="left">C3</td>
+<td align="left">ANN_0</td>
+<td align="right">1200</td>
+<td align="right">4800</td>
+</tr>
+<tr class="even">
+<td align="left">C4</td>
+<td align="left">ANN_0</td>
+<td align="right">1200</td>
+<td align="right">4800</td>
+</tr>
+<tr class="odd">
+<td align="left">C5</td>
+<td align="left">ANN_0</td>
+<td align="right">1200</td>
+<td align="right">4800</td>
+</tr>
+<tr class="even">
+<td align="left">C6</td>
+<td align="left">ANN_0</td>
+<td align="right">1200</td>
+<td align="right">4800</td>
+</tr>
+<tr class="odd">
+<td align="left">C1</td>
+<td align="left">ANN_L1</td>
+<td align="right">1893</td>
+<td align="right">7572</td>
+</tr>
+<tr class="even">
+<td align="left">C2</td>
+<td align="left">ANN_L1</td>
+<td align="right">1881</td>
+<td align="right">7524</td>
+</tr>
+<tr class="odd">
+<td align="left">C3</td>
+<td align="left">ANN_L1</td>
+<td align="right">1887</td>
+<td align="right">7548</td>
+</tr>
+<tr class="even">
+<td align="left">C4</td>
+<td align="left">ANN_L1</td>
+<td align="right">1885</td>
+<td align="right">7540</td>
+</tr>
+<tr class="odd">
+<td align="left">C5</td>
+<td align="left">ANN_L1</td>
+<td align="right">1888</td>
+<td align="right">7552</td>
+</tr>
+<tr class="even">
+<td align="left">C6</td>
+<td align="left">ANN_L1</td>
+<td align="right">1886</td>
+<td align="right">7544</td>
+</tr>
+<tr class="odd">
+<td align="left">C1</td>
+<td align="left">ANN_L1_L2</td>
+<td align="right">4097</td>
+<td align="right">16388</td>
+</tr>
+<tr class="even">
+<td align="left">C2</td>
+<td align="left">ANN_L1_L2</td>
+<td align="right">4094</td>
+<td align="right">16376</td>
+</tr>
+<tr class="odd">
+<td align="left">C3</td>
+<td align="left">ANN_L1_L2</td>
+<td align="right">4096</td>
+<td align="right">16384</td>
+</tr>
+<tr class="even">
+<td align="left">C4</td>
+<td align="left">ANN_L1_L2</td>
+<td align="right">4097</td>
+<td align="right">16388</td>
+</tr>
+<tr class="odd">
+<td align="left">C5</td>
+<td align="left">ANN_L1_L2</td>
+<td align="right">4093</td>
+<td align="right">16372</td>
+</tr>
+<tr class="even">
+<td align="left">C6</td>
+<td align="left">ANN_L1_L2</td>
+<td align="right">4096</td>
+<td align="right">16384</td>
+</tr>
+<tr class="odd">
+<td align="left">C1</td>
+<td align="left">ANN_L2</td>
+<td align="right">1796</td>
+<td align="right">7184</td>
+</tr>
+<tr class="even">
+<td align="left">C2</td>
+<td align="left">ANN_L2</td>
+<td align="right">1795</td>
+<td align="right">7180</td>
+</tr>
+<tr class="odd">
+<td align="left">C3</td>
+<td align="left">ANN_L2</td>
+<td align="right">1796</td>
+<td align="right">7184</td>
+</tr>
+<tr class="even">
+<td align="left">C4</td>
+<td align="left">ANN_L2</td>
+<td align="right">1797</td>
+<td align="right">7188</td>
+</tr>
+<tr class="odd">
+<td align="left">C5</td>
+<td align="left">ANN_L2</td>
+<td align="right">1793</td>
+<td align="right">7172</td>
+</tr>
+<tr class="even">
+<td align="left">C6</td>
+<td align="left">ANN_L2</td>
+<td align="right">1796</td>
+<td align="right">7184</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<div id="nested-cross-validation" class="section level2">
+<h2>6. Nested cross-validation</h2>
+<div id="separation-of-training-and-evaluation" class="section level3">
+<h3>6.1. Separation of training and evaluation</h3>
+<p>Five repetitions of five outer folds are fixed. For each outer task,
+four inner folds are used. The inner analysis subset is split into a
+fitting subset and an early-stopping subset (15% rounded to the nearest
+integer). The inner assessment subset is used only for candidate
+evaluation. Preprocessing means and standard deviations are estimated
+from the fitting subset, not from the inner assessment or outer
+assessment individuals. Marker scales below <span
+class="math inline">\(10^{-8}\)</span> are replaced by one; the response
+scale is bounded below by <span
+class="math inline">\(10^{-8}\)</span>.</p>
+<pre class="r"><code>outer &lt;- cv$outer_splits[[tasks$SplitID[1]]]
+inner &lt;- cv$inner_splits[[tasks$SplitID[1]]][[&quot;I1&quot;]]
+n_early &lt;- round(0.15 * length(inner$analysis_ids))
+knitr::kable(data.frame(
+  Subset = c(&quot;Outer analysis&quot;, &quot;Outer assessment&quot;, &quot;Inner analysis&quot;,
+             &quot;Inner fitting&quot;, &quot;Early stopping&quot;, &quot;Inner assessment&quot;),
+  Individuals = c(length(outer$analysis_ids), length(outer$assessment_ids),
+                  length(inner$analysis_ids), length(inner$analysis_ids) - n_early,
+                  n_early, length(inner$assessment_ids))),
+  row.names = FALSE, caption = &quot;Sample sizes in the first fixed partition&quot;)</code></pre>
+<table>
+<caption>Sample sizes in the first fixed partition</caption>
+<thead>
+<tr class="header">
+<th align="left">Subset</th>
+<th align="right">Individuals</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">Outer analysis</td>
+<td align="right">800</td>
+</tr>
+<tr class="even">
+<td align="left">Outer assessment</td>
+<td align="right">200</td>
+</tr>
+<tr class="odd">
+<td align="left">Inner analysis</td>
+<td align="right">600</td>
+</tr>
+<tr class="even">
+<td align="left">Inner fitting</td>
+<td align="right">510</td>
+</tr>
+<tr class="odd">
+<td align="left">Early stopping</td>
+<td align="right">90</td>
+</tr>
+<tr class="even">
+<td align="left">Inner assessment</td>
+<td align="right">200</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div id="fixed-random-number-streams" class="section level3">
+<h3>6.2. Fixed random-number streams</h3>
+<p>The original experimental seed manifest is preserved. Validation
+seeds are shared across variants in each inner fold; initialization
+seeds are fixed by task, variant and fold. They are not optimized. The
+archived run uses the L’Ecuyer-CMRG generator and the CUDA backend. The
+actual fold assignments are checked against the saved partition
+identifiers before replay.</p>
+<pre class="r"><code>knitr::kable(head(seeds[, c(&quot;TaskID&quot;, &quot;Model&quot;, &quot;InnerFold&quot;, &quot;Validation_seed&quot;,
+                          &quot;Initialization_seed&quot;)]),
+             row.names = FALSE, caption = &quot;Example of fixed internal seeds&quot;)</code></pre>
+<table>
+<caption>Example of fixed internal seeds</caption>
+<colgroup>
+<col width="16%" />
+<col width="14%" />
+<col width="14%" />
+<col width="23%" />
+<col width="29%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th align="left">TaskID</th>
+<th align="left">Model</th>
+<th align="right">InnerFold</th>
+<th align="right">Validation_seed</th>
+<th align="right">Initialization_seed</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">C1_R01_F01</td>
+<td align="left">ANN_0</td>
+<td align="right">1</td>
+<td align="right">21271831</td>
+<td align="right">31370822</td>
+</tr>
+<tr class="even">
+<td align="left">C1_R01_F01</td>
+<td align="left">ANN_L1</td>
+<td align="right">1</td>
+<td align="right">21271831</td>
+<td align="right">32370822</td>
+</tr>
+<tr class="odd">
+<td align="left">C1_R01_F01</td>
+<td align="left">ANN_L2</td>
+<td align="right">1</td>
+<td align="right">21271831</td>
+<td align="right">32370822</td>
+</tr>
+<tr class="even">
+<td align="left">C1_R01_F01</td>
+<td align="left">ANN_L1_L2</td>
+<td align="right">1</td>
+<td align="right">21271831</td>
+<td align="right">32370822</td>
+</tr>
+<tr class="odd">
+<td align="left">C1_R01_F01</td>
+<td align="left">ANN_0</td>
+<td align="right">2</td>
+<td align="right">21271841</td>
+<td align="right">31370823</td>
+</tr>
+<tr class="even">
+<td align="left">C1_R01_F01</td>
+<td align="left">ANN_L1</td>
+<td align="right">2</td>
+<td align="right">21271841</td>
+<td align="right">32370823</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<div id="hyperparameter-optimization" class="section level2">
+<h2>7. Hyperparameter optimization</h2>
+<div id="training-controls" class="section level3">
+<h3>7.1. Training controls</h3>
+<p>The full-batch Adam optimizer updates the weights and biases using
+the penalized fitting loss in Section 4. Early stopping instead monitors
+the <strong>unpenalized MSE</strong> of the standardized response in the
+early-stopping subset, with a patience of 25 epochs, a minimum
+improvement of <span class="math inline">\(10^{-6}\)</span> and a
+ceiling of 2,000 epochs. The best validation checkpoint is restored
+before predicting the inner assessment subset. Predictions are
+transformed back to the original response scale, where RMSE and Pearson
+are computed. The mean of the four inner assessment RMSE values is the
+primary criterion for selecting hyperparameters; early-stopping MSE is
+not the ranking metric. The following chunks preserve the approved
+dataset-specific implementation rather than introducing a new training
+algorithm. <strong>All computational replay chunks are
+disabled.</strong></p>
+<pre class="r"><code>stopifnot(as.character(packageVersion(&quot;torch&quot;)) == &quot;0.16.3&quot;,
+          torch::torch_is_installed(), torch::cuda_is_available())
+RNGkind(&quot;L&#39;Ecuyer-CMRG&quot;, normal.kind = &quot;Inversion&quot;, sample.kind = &quot;Rejection&quot;)
+input &lt;- list(dataset = dataset, geno = geno, ids = ids, phenotype = phenotype,
+              cv = cv, groups = groups)
+parts &lt;- readRDS(file.path(base, &quot;functional_validation&quot;, &quot;preparation&quot;, &quot;partition_ids.rds&quot;))</code></pre>
+<pre class="r"><code>make_sim_module &lt;- function() {
+  TorchGenomicMLP &lt;- torch::nn_module(
+    &quot;TorchGenomicMLP&quot;,
+    initialize = function(input_dim, hidden_units) {
+      self$linears &lt;- torch::nn_module_list()
+      previous &lt;- as.integer(input_dim)
+
+      for (hidden in hidden_units) {
+        self$linears$append(
+          torch::nn_linear(
+            previous,
+            as.integer(hidden)
+          )
+        )
+        previous &lt;- as.integer(hidden)
+      }
+
+      self$output &lt;- torch::nn_linear(
+        previous,
+        1L
+      )
+    },
+    forward = function(x) {
+      for (layer_index in seq_len(length(self$linears))) {
+        x &lt;- torch::nnf_relu(
+          self$linears[[layer_index]](x)
+        )
+      }
+      self$output(x)
+    }
+  )
+
+TorchGenomicMLP
+}</code></pre>
+</div>
+<div id="fold-specific-preprocessing" class="section level3">
+<h3>7.2. Fold-specific preprocessing</h3>
+<p>The following code prepares four bundles for the task. Within each
+inner fold, a fixed seed partitions the analysis individuals into
+fitting and early-stopping subsets. Each marker is centered by its
+fitting-subset mean and divided by its fitting-subset standard
+deviation; scales below <span class="math inline">\(10^{-8}\)</span> are
+replaced by one. Responses are centered and scaled using the
+fitting-subset mean and standard deviation (with a lower bound of <span
+class="math inline">\(10^{-8}\)</span>). The same estimates transform
+the early-stopping and inner-assessment predictors. The inner-assessment
+responses remain on their original scale. The bundles are reused across
+candidates within a task, so changes in hyperparameters do not change
+the data partitions or scaling estimates.</p>
+<pre class="r"><code>sim_bundles &lt;- function(input, task, device) {
+
+  geno &lt;- input$geno; ids &lt;- input$ids; phenotype &lt;- input$phenotype; cv &lt;- input$cv
+  scenario_names &lt;- input$groups
+  SEED_GLOBAL &lt;- if(input$dataset==&quot;simulated&quot;) 20260821L else 20261105L
+  MAX_EPOCHS &lt;- 2000L; PATIENCE &lt;- 25L; MIN_DELTA &lt;- 1e-6; EARLY_VALIDATION_FRACTION &lt;- 0.15
+  # Original workers used future(..., seed=TRUE); explicit RNG kind prevents
+  # a serial caller silently using Mersenne-Twister for the same integer seed.
+  RNGkind(&quot;L&#39;Ecuyer-CMRG&quot;, normal.kind=&quot;Inversion&quot;, sample.kind=&quot;Rejection&quot;)
+  ANN_DEVICE_LABEL &lt;- device; ANN_DEVICE &lt;- torch::torch_device(device)
+
+  scenario_index &lt;- match(task$Scenario, scenario_names)
+  inner &lt;- cv$inner_splits[[task$SplitID]]
+  task_start &lt;- proc.time()[[&quot;elapsed&quot;]]
+
+  bundles &lt;- vector(&quot;list&quot;, 4L)
+
+  # Build fitting, early-validation and held-out inner-assessment data.
+  for (inner_fold in 1:4) {
+    inner_split &lt;- inner[[paste0(&quot;I&quot;, inner_fold)]]
+
+    validation_seed &lt;-
+      SEED_GLOBAL +
+      scenario_index * 1000000L +
+      task$Repetition * 10000L +
+      task$OuterFold * 1000L +
+      inner_fold * 10L
+
+    set.seed(validation_seed)
+    n_validation &lt;- as.integer(
+      round(
+        length(inner_split$analysis_ids) *
+        EARLY_VALIDATION_FRACTION
+      )
+    )
+    validation_ids &lt;- sort(
+      sample(
+        inner_split$analysis_ids,
+        n_validation,
+        replace = FALSE
+      )
+    )
+    fit_ids &lt;- sort(
+      setdiff(
+        inner_split$analysis_ids,
+        validation_ids
+      )
+    )
+
+    fit_index &lt;- match(fit_ids, ids)
+    validation_index &lt;- match(validation_ids, ids)
+    assessment_index &lt;- match(
+      inner_split$assessment_ids,
+      ids
+    )
+
+    # Estimate marker normalization using fitting individuals only.
+    x_center &lt;- colMeans(
+      geno[fit_index, , drop = FALSE]
+    )
+    x_scale &lt;- apply(
+      geno[fit_index, , drop = FALSE],
+      2,
+      sd
+    )
+    zero_variance &lt;- x_scale &lt; 1e-8
+    x_scale[zero_variance] &lt;- 1
+
+    # Use fitting responses only to determine phenotype scaling.
+    y_center &lt;- mean(
+      phenotype[fit_index, scenario_index]
+    )
+    y_scale &lt;- max(
+      sd(phenotype[fit_index, scenario_index]),
+      1e-8
+    )
+
+    x_fit &lt;- sweep(
+      sweep(
+        geno[fit_index, , drop = FALSE],
+        2,
+        x_center,
+        &quot;-&quot;
+      ),
+      2,
+      x_scale,
+      &quot;/&quot;
+    )
+    x_validation &lt;- sweep(
+      sweep(
+        geno[validation_index, , drop = FALSE],
+        2,
+        x_center,
+        &quot;-&quot;
+      ),
+      2,
+      x_scale,
+      &quot;/&quot;
+    )
+    x_assessment &lt;- sweep(
+      sweep(
+        geno[assessment_index, , drop = FALSE],
+        2,
+        x_center,
+        &quot;-&quot;
+      ),
+      2,
+      x_scale,
+      &quot;/&quot;
+    )
+
+    y_fit &lt;-
+      (phenotype[fit_index, scenario_index] - y_center) /
+      y_scale
+    y_validation &lt;-
+      (phenotype[validation_index, scenario_index] - y_center) /
+      y_scale
+
+    bundles[[inner_fold]] &lt;- list(
+      x_fit = x_fit,
+      x_validation = x_validation,
+      x_assessment = x_assessment,
+      y_fit = y_fit,
+      y_validation = y_validation,
+      y_assessment = phenotype[
+        assessment_index,
+        scenario_index
+      ],
+      y_center = y_center,
+      y_scale = y_scale,
+      zero_variance_markers = sum(zero_variance)
+    )
+  }
+
+bundles
+}</code></pre>
+</div>
+<div id="neural-network-fitting-and-inner-assessment"
+class="section level3">
+<h3>7.3. Neural network fitting and inner assessment</h3>
+<p>For each candidate and inner fold, the code initializes a new network
+using the fixed initialization seed. In the forward pass the
+standardized marker vector passes through the linear hidden layers and
+ReLU activations, followed by a linear output. Adam updates parameters
+through automatic differentiation of the fitting loss, including the
+applicable L1 and L2 penalties. At each epoch the unpenalized validation
+MSE is evaluated without gradients. The weights and biases are copied
+whenever this MSE improves by more than the minimum increment; otherwise
+the patience counter increases. After stopping, the saved parameters are
+restored. The predictions for the inner assessment subset are multiplied
+by the fitting-response scale and shifted by its mean before RMSE and
+Pearson are calculated. No outer-assessment outcome enters these
+operations.</p>
+<pre class="r"><code>sim_inner &lt;- function(input, task, candidate, bundle, inner_fold, seed, device) {
+
+  geno &lt;- input$geno; ids &lt;- input$ids; phenotype &lt;- input$phenotype; cv &lt;- input$cv
+  scenario_names &lt;- input$groups
+  SEED_GLOBAL &lt;- if(input$dataset==&quot;simulated&quot;) 20260821L else 20261105L
+  MAX_EPOCHS &lt;- 2000L; PATIENCE &lt;- 25L; MIN_DELTA &lt;- 1e-6; EARLY_VALIDATION_FRACTION &lt;- 0.15
+  # Original workers used future(..., seed=TRUE); explicit RNG kind prevents
+  # a serial caller silently using Mersenne-Twister for the same integer seed.
+  RNGkind(&quot;L&#39;Ecuyer-CMRG&quot;, normal.kind=&quot;Inversion&quot;, sample.kind=&quot;Rejection&quot;)
+  ANN_DEVICE_LABEL &lt;- device; ANN_DEVICE &lt;- torch::torch_device(device)
+
+fit_seed &lt;- as.integer(seed)
+TorchGenomicMLP &lt;- make_sim_module()
+      set.seed(as.integer(fit_seed))
+      torch::torch_manual_seed(as.integer(fit_seed))
+
+      x_fit_tensor &lt;- torch::torch_tensor(
+        bundle$x_fit,
+        dtype = torch::torch_float()
+      )$to(device = ANN_DEVICE)
+      y_fit_tensor &lt;- torch::torch_tensor(
+        matrix(bundle$y_fit, ncol = 1),
+        dtype = torch::torch_float()
+      )$to(device = ANN_DEVICE)
+      x_validation_tensor &lt;- torch::torch_tensor(
+        bundle$x_validation,
+        dtype = torch::torch_float()
+      )$to(device = ANN_DEVICE)
+      y_validation_tensor &lt;- torch::torch_tensor(
+        matrix(bundle$y_validation, ncol = 1),
+        dtype = torch::torch_float()
+      )$to(device = ANN_DEVICE)
+      x_assessment_tensor &lt;- torch::torch_tensor(
+        bundle$x_assessment,
+        dtype = torch::torch_float()
+      )$to(device = ANN_DEVICE)
+
+      # Initialize the network anew for each candidate and inner fold.
+      model &lt;- TorchGenomicMLP(
+        ncol(bundle$x_fit),
+        ARCHITECTURES[[candidate$Architecture]]
+      )$to(device = ANN_DEVICE)
+
+      # Avoid implicit weight decay: L1 and L2 are added explicitly.
+      optimizer &lt;- torch::optim_adam(
+        params = model$parameters,
+        lr = candidate$Learning_rate,
+        weight_decay = 0
+      )
+
+      best_validation_loss &lt;- Inf
+      checkpoint_epoch &lt;- 1L
+      state &lt;- model$state_dict()
+      checkpoint_state &lt;- state
+      for (state_name in names(state)) {
+        checkpoint_state[[state_name]] &lt;-
+          state[[state_name]]$detach()$clone()
+      }
+      stale_epochs &lt;- 0L
+      last_epoch &lt;- 0L
+      stopped_by_patience &lt;- FALSE
+
+      if (ANN_DEVICE_LABEL == &quot;cuda&quot;) {
+        torch::cuda_synchronize()
+      }
+      fit_start &lt;- proc.time()[[&quot;elapsed&quot;]]
+
+      # Optimize until early stopping or the 2,000-epoch upper limit.
+      for (epoch in seq_len(MAX_EPOCHS)) {
+        last_epoch &lt;- epoch
+        model$train()
+        optimizer$zero_grad()
+
+        prediction &lt;- model(x_fit_tensor)
+        penalty_l1 &lt;- prediction$sum() * 0
+        penalty_l2 &lt;- prediction$sum() * 0
+
+        for (layer_index in seq_len(length(model$linears))) {
+          weight &lt;- model$linears[[layer_index]]$weight
+          penalty_l1 &lt;- penalty_l1 + weight$abs()$sum()
+          penalty_l2 &lt;- penalty_l2 + weight$pow(2)$sum()
+        }
+        weight &lt;- model$output$weight
+        penalty_l1 &lt;- penalty_l1 + weight$abs()$sum()
+        penalty_l2 &lt;- penalty_l2 + weight$pow(2)$sum()
+
+        # Optimize prediction MSE plus the candidate weight penalties.
+        loss &lt;-
+          torch::nnf_mse_loss(
+            prediction,
+            y_fit_tensor
+          ) +
+          candidate$L1 * penalty_l1 +
+          (candidate$L2 / 2) * penalty_l2
+
+        loss$backward()
+        optimizer$step()
+
+        model$eval()
+        validation_loss &lt;- torch::with_no_grad({
+          torch::nnf_mse_loss(
+            model(x_validation_tensor),
+            y_validation_tensor
+          )
+        })
+        validation_value &lt;- as.numeric(
+          validation_loss$to(
+            device = torch::torch_device(&quot;cpu&quot;)
+          )
+        )
+
+        # Update the checkpoint only when validation improves enough.
+        improved &lt;-
+          validation_value &lt;
+          best_validation_loss - MIN_DELTA
+
+        if (improved) {
+          best_validation_loss &lt;- validation_value
+          checkpoint_epoch &lt;- epoch
+          state &lt;- model$state_dict()
+          checkpoint_state &lt;- state
+          for (state_name in names(state)) {
+            checkpoint_state[[state_name]] &lt;-
+              state[[state_name]]$detach()$clone()
+          }
+          stale_epochs &lt;- 0L
+        } else {
+          stale_epochs &lt;- stale_epochs + 1L
+        }
+
+        if (stale_epochs &gt;= PATIENCE) {
+          stopped_by_patience &lt;- TRUE
+          break
+        }
+      }
+
+      if (ANN_DEVICE_LABEL == &quot;cuda&quot;) {
+        torch::cuda_synchronize()
+      }
+      fit_seconds &lt;-
+        proc.time()[[&quot;elapsed&quot;]] - fit_start
+
+      # Restore the early-stopping checkpoint before held-out evaluation.
+      model$load_state_dict(checkpoint_state)
+      model$eval()
+
+      prediction_start &lt;- proc.time()[[&quot;elapsed&quot;]]
+      prediction_scaled &lt;- torch::with_no_grad({
+        as.numeric(
+          model(x_assessment_tensor)$to(
+            device = torch::torch_device(&quot;cpu&quot;)
+          )
+        )
+      })
+      prediction_seconds &lt;-
+        proc.time()[[&quot;elapsed&quot;]] - prediction_start
+
+      prediction_assessment &lt;-
+        prediction_scaled * bundle$y_scale +
+        bundle$y_center
+      observed_assessment &lt;- bundle$y_assessment
+
+list(RMSE=sqrt(mean((prediction_assessment-observed_assessment)^2)),
+Pearson=cor(prediction_assessment,observed_assessment,method=&quot;pearson&quot;),
+EarlyStop_epoch=checkpoint_epoch, Last_epoch=last_epoch, Stopped_by_patience=stopped_by_patience,
+Hit_epoch_ceiling=last_epoch&gt;=MAX_EPOCHS &amp;&amp; !stopped_by_patience,
+Predicted=prediction_assessment, Fit_seconds=fit_seconds, Prediction_seconds=prediction_seconds)
+}</code></pre>
+</div>
+<div id="replaying-the-fixed-candidate-schedule" class="section level3">
+<h3>7.4. Replaying the fixed candidate schedule</h3>
+<p>The following illustrative replay is a serial traversal of the exact
+unique candidate schedule and frozen seeds. The completed experiment
+used two workers and candidate checkpoints. Replay is deliberately
+disabled; enabling it would repeat all inner training in this dataset,
+not improve the archived results. If an independently authorized replay
+is required, its outputs must be kept separate from the definitive
+archived results. The example saves one candidate record at a time to a
+new directory; it does not overwrite existing results. This replay
+illustrates the individual inner fits; it does not reconstruct the
+complete archived consolidation, candidate summaries or final selection
+from the newly written replay records. Sections 8–11 therefore read and
+rank the completed unified archive rather than consume the independent
+replay directory.</p>
+<pre class="r"><code># Requires explicit authorization outside routine rendering.
+stop(&quot;Training disabled: do not remove this guard without explicit authorization.&quot;)
+replay_dir &lt;- file.path(output_dir, &quot;independent_replay&quot;)
+stopifnot(!dir.exists(replay_dir))
+dir.create(replay_dir, recursive = TRUE)
+for (ti in seq_len(nrow(tasks))) {
+  row &lt;- tasks[ti, , drop = FALSE]
+  task &lt;- data.frame(Scenario = row$Group, Trait = row$Group,
+                     TraitIndex = as.integer(row$GroupIndex),
+                     Repetition = row$Repetition, OuterFold = row$Fold,
+                     SplitID = row$SplitID, TaskID = row$TaskID)
+  outer &lt;- cv$outer_splits[[task$SplitID]]
+  task_input &lt;- input
+  assessment_index &lt;- match(outer$assessment_ids, ids)
+  stopifnot(!anyNA(assessment_index))
+  task_input$phenotype[assessment_index, task$TraitIndex] &lt;- NA_real_
+  task_seeds &lt;- seeds[seeds$TaskID == row$TaskID, , drop = FALSE]
+  for (k in 1:4) {
+    split &lt;- cv$inner_splits[[task$SplitID]][[paste0(&quot;I&quot;, k)]]
+    p &lt;- parts[[paste(dataset, row$TaskID, k, sep = &quot;__&quot;)]]
+    validation_seed &lt;- unique(task_seeds$Validation_seed[task_seeds$InnerFold == k])
+    stopifnot(length(validation_seed) == 1L)
+    set.seed(as.integer(validation_seed))
+    early &lt;- sort(sample(split$analysis_ids, round(length(split$analysis_ids) * 0.15)))
+    fit &lt;- sort(setdiff(split$analysis_ids, early))
+    stopifnot(identical(fit, p$Fit), identical(early, p$Early),
+              identical(split$assessment_ids, p$Assessment))
+  }
+  bundles &lt;- sim_bundles(task_input, task, &quot;cuda&quot;)
+  task_grid &lt;- candidate_grid[candidate_grid$TaskID == row$TaskID, , drop = FALSE]
+  task_dir &lt;- file.path(replay_dir, row$TaskID)
+  dir.create(task_dir)
+  for (j in seq_len(nrow(task_grid))) {
+    candidate &lt;- task_grid[j, , drop = FALSE]
+    candidate_seeds &lt;- task_seeds[task_seeds$Model == candidate$Model, , drop = FALSE]
+    candidate_seeds &lt;- candidate_seeds[order(candidate_seeds$InnerFold), , drop = FALSE]
+    stopifnot(identical(as.integer(candidate_seeds$InnerFold), 1:4))
+    records &lt;- vector(&quot;list&quot;, 4L)
+    for (k in 1:4) {
+      z &lt;- sim_inner(task_input, task, candidate, bundles[[k]], k,
+                       candidate_seeds$Initialization_seed[k], &quot;cuda&quot;)
+      records[[k]] &lt;- cbind(candidate, InnerFold = k,
+                            Validation_seed = candidate_seeds$Validation_seed[k],
+                            Initialization_seed = candidate_seeds$Initialization_seed[k],
+                            RMSE = z$RMSE, Pearson = z$Pearson,
+                            EarlyStop_epoch = z$EarlyStop_epoch, Last_epoch = z$Last_epoch,
+                            Stopped_by_patience = z$Stopped_by_patience,
+                            Hit_epoch_ceiling = z$Hit_epoch_ceiling)
+    }
+    saveRDS(do.call(rbind, records), file.path(task_dir, paste0(candidate$ConfigID, &quot;.rds&quot;)))
+  }
+  rm(bundles)
+}</code></pre>
+</div>
+</div>
+<div id="hyperparameter-selection" class="section level2">
+<h2>8. Hyperparameter selection</h2>
+<div id="restore-completed-internal-evaluations" class="section level3">
+<h3>8.1. Restore completed internal evaluations</h3>
+<p>The definitive results are restored without initializing torch. A
+candidate must contain exactly four inner assessment evaluations. For
+simulated data, mean Pearson is undefined if any inner correlation is
+undefined; for real data, the average uses the available correlations
+and is undefined if none is available. The RMSE average always uses all
+four folds.</p>
+<pre class="r"><code>fold_results &lt;- read.csv(file.path(unified_dir, &quot;fold_results.csv&quot;),
+                         colClasses = c(Architecture = &quot;character&quot;),
+                         na.strings = c(&quot;NA&quot;, &quot;NaN&quot;, &quot;&quot;))
+fold_results &lt;- fold_results[fold_results$Dataset == dataset, , drop = FALSE]
+# The old conditional-search sequence is archival provenance, not a tuning criterion.
+fold_results &lt;- fold_results[, setdiff(names(fold_results), &quot;T0Sequence&quot;), drop = FALSE]
+fold_key &lt;- paste(fold_results$TaskID, fold_results$ConfigID, sep = &quot;|&quot;)
+candidate_key &lt;- paste(candidate_summary$TaskID, candidate_summary$ConfigID, sep = &quot;|&quot;)
+stopifnot(nrow(fold_results) == 4L * nrow(candidate_summary),
+          !anyDuplicated(fold_results[, c(&quot;TaskID&quot;, &quot;ConfigID&quot;, &quot;InnerFold&quot;)]),
+          all(table(fold_key) == 4L), setequal(fold_key, candidate_key),
+          all(fold_results$InnerFold %in% 1:4), all(is.finite(fold_results$RMSE)))</code></pre>
+</div>
+<div id="ranking-the-configurations" class="section level3">
+<h3>8.2. Ranking the configurations</h3>
+<p>For every task and variant, the selected candidate minimizes mean
+inner assessment RMSE. Ties are resolved by higher mean inner Pearson
+(undefined values rank last), fewer trainable parameters, smaller sum of
+penalties, smaller learning rate and the fixed universal candidate
+identifier. Ranking uses the stored means, not means rounded for
+display. The frozen selection was performed on the original decimal
+representations; this R calculation checks that the numeric ranking
+reproduces the same configurations.</p>
+<pre class="r"><code>pearson_rank &lt;- candidate_summary$Mean_Pearson
+pearson_rank[!is.finite(pearson_rank)] &lt;- -Inf
+rank_order &lt;- order(candidate_summary$TaskID, match(candidate_summary$Model, models),
+                    candidate_summary$Mean_RMSE, -pearson_rank,
+                    candidate_summary$Parameters, candidate_summary$Penalty,
+                    candidate_summary$Learning_rate, candidate_summary$TieBreakID)
+ranked &lt;- candidate_summary[rank_order, , drop = FALSE]
+ranked &lt;- ranked[!duplicated(ranked[, c(&quot;TaskID&quot;, &quot;Model&quot;)]), , drop = FALSE]
+selection_file &lt;- file.path(unified_dir, &quot;selected_configurations.csv&quot;)
+selection_sha256 &lt;- digest::digest(selection_file, algo = &quot;sha256&quot;,
+                                   file = TRUE, serialize = FALSE)
+stopifnot(identical(selection_sha256,
+                    &quot;6753d5f85143767a28df18ed0dd19cd36a09a2f10d33658b24fdda68cda7857a&quot;))
+selected_configurations &lt;- read.csv(selection_file,
+                                     colClasses = c(Architecture = &quot;character&quot;),
+                                     na.strings = c(&quot;NA&quot;, &quot;NaN&quot;, &quot;&quot;))
+selected_configurations &lt;- selected_configurations[selected_configurations$Dataset == dataset, , drop = FALSE]
+stopifnot(nrow(selected_configurations) == 600L,
+          !anyDuplicated(selected_configurations[, c(&quot;TaskID&quot;, &quot;Model&quot;)]),
+          setequal(paste(ranked$TaskID, ranked$ConfigID),
+                   paste(selected_configurations$TaskID, selected_configurations$ConfigID)))
+selection_preview &lt;- head(selected_configurations[, c(&quot;Group&quot;, &quot;SplitID&quot;, &quot;Model&quot;, &quot;Architecture&quot;,
+                                                       &quot;Learning_rate&quot;, &quot;L1&quot;, &quot;L2&quot;, &quot;Mean_RMSE&quot;, &quot;Mean_Pearson&quot;)])
+# Format a display-only copy; retain the full numeric values in the selection.
+for (column in c(&quot;Learning_rate&quot;, &quot;L1&quot;, &quot;L2&quot;)) {
+  selection_preview[[column]] &lt;- format(selection_preview[[column]],
+                                       scientific = FALSE, trim = TRUE, digits = 15)
+}
+knitr::kable(selection_preview, digits = 6,
+             row.names = FALSE, caption = &quot;Example of selected configurations&quot;)</code></pre>
+<table>
+<caption>Example of selected configurations</caption>
+<colgroup>
+<col width="6%" />
+<col width="9%" />
+<col width="11%" />
+<col width="15%" />
+<col width="16%" />
+<col width="5%" />
+<col width="8%" />
+<col width="11%" />
+<col width="15%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th align="left">Group</th>
+<th align="left">SplitID</th>
+<th align="left">Model</th>
+<th align="left">Architecture</th>
+<th align="left">Learning_rate</th>
+<th align="left">L1</th>
+<th align="left">L2</th>
+<th align="right">Mean_RMSE</th>
+<th align="right">Mean_Pearson</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">C1</td>
+<td align="left">R01_F01</td>
+<td align="left">ANN_0</td>
+<td align="left">8</td>
+<td align="left">0.00006250</td>
+<td align="left">0.00</td>
+<td align="left">0.0000</td>
+<td align="right">2.071116</td>
+<td align="right">0.447459</td>
+</tr>
+<tr class="even">
+<td align="left">C1</td>
+<td align="left">R01_F01</td>
+<td align="left">ANN_L1</td>
+<td align="left">32</td>
+<td align="left">0.00050000</td>
+<td align="left">0.01</td>
+<td align="left">0.0000</td>
+<td align="right">1.874487</td>
+<td align="right">0.572243</td>
+</tr>
+<tr class="odd">
+<td align="left">C1</td>
+<td align="left">R01_F01</td>
+<td align="left">ANN_L2</td>
+<td align="left">64-32</td>
+<td align="left">0.00012500</td>
+<td align="left">0.00</td>
+<td align="left">0.0300</td>
+<td align="right">2.045173</td>
+<td align="right">0.466545</td>
+</tr>
+<tr class="even">
+<td align="left">C1</td>
+<td align="left">R01_F01</td>
+<td align="left">ANN_L1_L2</td>
+<td align="left">64-32</td>
+<td align="left">0.00100000</td>
+<td align="left">0.01</td>
+<td align="left">0.0001</td>
+<td align="right">1.869709</td>
+<td align="right">0.585328</td>
+</tr>
+<tr class="odd">
+<td align="left">C1</td>
+<td align="left">R01_F02</td>
+<td align="left">ANN_0</td>
+<td align="left">32-16</td>
+<td align="left">0.00003125</td>
+<td align="left">0.00</td>
+<td align="left">0.0000</td>
+<td align="right">2.084386</td>
+<td align="right">0.448959</td>
+</tr>
+<tr class="even">
+<td align="left">C1</td>
+<td align="left">R01_F02</td>
+<td align="left">ANN_L1</td>
+<td align="left">32</td>
+<td align="left">0.00050000</td>
+<td align="left">0.01</td>
+<td align="left">0.0000</td>
+<td align="right">1.903250</td>
+<td align="right">0.571853</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<div id="tuning-results" class="section level2">
+<h2>9. Tuning results</h2>
+<p>The following summaries use only internal validation. Means of RMSE
+are presented by group and variant, not pooled across different response
+scales. The selected configurations can differ among outer tasks.</p>
+<pre class="r"><code>selection_summary &lt;- aggregate(Mean_RMSE ~ Group + Model, selected_configurations, mean)
+selection_summary$Mean_Pearson &lt;- vapply(seq_len(nrow(selection_summary)), function(i) {
+  x &lt;- selected_configurations$Mean_Pearson[
+    selected_configurations$Group == selection_summary$Group[i] &amp;
+    selected_configurations$Model == selection_summary$Model[i]]
+  if (any(is.finite(x))) mean(x[is.finite(x)]) else NA_real_
+}, numeric(1))
+knitr::kable(selection_summary, digits = 5, row.names = FALSE, caption = &quot;Mean internal performance of selected configurations&quot;)</code></pre>
+<table>
+<caption>Mean internal performance of selected configurations</caption>
+<thead>
+<tr class="header">
+<th align="left">Group</th>
+<th align="left">Model</th>
+<th align="right">Mean_RMSE</th>
+<th align="right">Mean_Pearson</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">C1</td>
+<td align="left">ANN_0</td>
+<td align="right">2.03122</td>
+<td align="right">0.47603</td>
+</tr>
+<tr class="even">
+<td align="left">C2</td>
+<td align="left">ANN_0</td>
+<td align="right">0.82597</td>
+<td align="right">0.64602</td>
+</tr>
+<tr class="odd">
+<td align="left">C3</td>
+<td align="left">ANN_0</td>
+<td align="right">0.75652</td>
+<td align="right">0.59189</td>
+</tr>
+<tr class="even">
+<td align="left">C4</td>
+<td align="left">ANN_0</td>
+<td align="right">0.69380</td>
+<td align="right">0.58695</td>
+</tr>
+<tr class="odd">
+<td align="left">C5</td>
+<td align="left">ANN_0</td>
+<td align="right">0.75425</td>
+<td align="right">0.45913</td>
+</tr>
+<tr class="even">
+<td align="left">C6</td>
+<td align="left">ANN_0</td>
+<td align="right">0.65210</td>
+<td align="right">0.47294</td>
+</tr>
+<tr class="odd">
+<td align="left">C1</td>
+<td align="left">ANN_L1</td>
+<td align="right">1.89528</td>
+<td align="right">0.56650</td>
+</tr>
+<tr class="even">
+<td align="left">C2</td>
+<td align="left">ANN_L1</td>
+<td align="right">0.82302</td>
+<td align="right">0.64795</td>
+</tr>
+<tr class="odd">
+<td align="left">C3</td>
+<td align="left">ANN_L1</td>
+<td align="right">0.75663</td>
+<td align="right">0.59225</td>
+</tr>
+<tr class="even">
+<td align="left">C4</td>
+<td align="left">ANN_L1</td>
+<td align="right">0.69260</td>
+<td align="right">0.58881</td>
+</tr>
+<tr class="odd">
+<td align="left">C5</td>
+<td align="left">ANN_L1</td>
+<td align="right">0.75457</td>
+<td align="right">0.45774</td>
+</tr>
+<tr class="even">
+<td align="left">C6</td>
+<td align="left">ANN_L1</td>
+<td align="right">0.65177</td>
+<td align="right">0.46991</td>
+</tr>
+<tr class="odd">
+<td align="left">C1</td>
+<td align="left">ANN_L1_L2</td>
+<td align="right">1.89471</td>
+<td align="right">0.56827</td>
+</tr>
+<tr class="even">
+<td align="left">C2</td>
+<td align="left">ANN_L1_L2</td>
+<td align="right">0.82266</td>
+<td align="right">0.64869</td>
+</tr>
+<tr class="odd">
+<td align="left">C3</td>
+<td align="left">ANN_L1_L2</td>
+<td align="right">0.75641</td>
+<td align="right">0.59243</td>
+</tr>
+<tr class="even">
+<td align="left">C4</td>
+<td align="left">ANN_L1_L2</td>
+<td align="right">0.69215</td>
+<td align="right">0.58950</td>
+</tr>
+<tr class="odd">
+<td align="left">C5</td>
+<td align="left">ANN_L1_L2</td>
+<td align="right">0.75389</td>
+<td align="right">0.45982</td>
+</tr>
+<tr class="even">
+<td align="left">C6</td>
+<td align="left">ANN_L1_L2</td>
+<td align="right">0.65121</td>
+<td align="right">0.47067</td>
+</tr>
+<tr class="odd">
+<td align="left">C1</td>
+<td align="left">ANN_L2</td>
+<td align="right">2.03224</td>
+<td align="right">0.47638</td>
+</tr>
+<tr class="even">
+<td align="left">C2</td>
+<td align="left">ANN_L2</td>
+<td align="right">0.82341</td>
+<td align="right">0.64756</td>
+</tr>
+<tr class="odd">
+<td align="left">C3</td>
+<td align="left">ANN_L2</td>
+<td align="right">0.75720</td>
+<td align="right">0.59206</td>
+</tr>
+<tr class="even">
+<td align="left">C4</td>
+<td align="left">ANN_L2</td>
+<td align="right">0.69253</td>
+<td align="right">0.59001</td>
+</tr>
+<tr class="odd">
+<td align="left">C5</td>
+<td align="left">ANN_L2</td>
+<td align="right">0.75510</td>
+<td align="right">0.45808</td>
+</tr>
+<tr class="even">
+<td align="left">C6</td>
+<td align="left">ANN_L2</td>
+<td align="right">0.65188</td>
+<td align="right">0.47313</td>
+</tr>
+</tbody>
+</table>
+<p>The combined L1+L2 variant has the lowest mean internal RMSE in all
+six scenarios. The largest descriptive difference relative to ANN_0
+occurs in C1 (2.03122 versus 1.89471, approximately 6.72% lower based on
+the two means); in C2–C6 the differences are much smaller. These
+averages summarize 25 selected configurations per scenario and variant,
+not independent replicates or held-out predictive performance.</p>
+<div id="candidate-performance" class="section level3">
+<h3>9.1. Candidate performance</h3>
+<p>The boxplots show the distribution of mean inner-assessment RMSE over
+all evaluated candidates within each group and regularization variant.
+The number and composition of candidates differ among variants; the
+distributions therefore describe the investigated search space, not a
+balanced experiment for isolating regularization effects. Each group
+retains its own response scale. The selected-candidate means in the
+preceding table provide a separate summary of the best internal
+configurations.</p>
+<pre class="r"><code>ggplot(candidate_summary, aes(Model, Mean_RMSE, fill = Model)) +
+  geom_boxplot(outlier.size = 0.35) + facet_wrap(~ Group, scales = &quot;free_y&quot;) +
+  labs(x = NULL, y = &quot;Mean inner assessment RMSE&quot;, title = &quot;Evaluated configurations&quot;) +
+  theme_gdocs() + theme(legend.position = &quot;none&quot;, axis.text.x = element_text(angle = 30, hjust = 1))</code></pre>
+<p><img src="figure/simulated_data_ann_tuning.Rmd/candidate-rmse-1.png" width="100%" style="display: block; margin: auto;" /></p>
+</div>
+<div id="selected-architectures" class="section level3">
+<h3>9.2. Selected architectures</h3>
+<p>The bars count selections for each hidden-layer architecture, grouped
+by variant and faceted by group. The 64-32 architecture was selected 364
+times among the 600 task–variant selections. The remaining selections
+span five other architectures; the smallest two architectures and 8-4
+were not selected. This frequency describes the actual candidate
+schedule and does not establish an architecture effect in isolation.</p>
+<pre class="r"><code>ggplot(selected_configurations, aes(factor(Architecture, levels = names(ARCHITECTURES)), fill = Model)) +
+  geom_bar(position = &quot;dodge&quot;) + facet_wrap(~ Group) +
+  labs(x = &quot;Hidden-layer architecture&quot;, y = &quot;Selected configurations&quot;, fill = &quot;Model&quot;) +
+  theme_gdocs() + theme(axis.text.x = element_text(angle = 45, hjust = 1))</code></pre>
+<p><img src="figure/simulated_data_ann_tuning.Rmd/selected-architecture-1.png" width="100%" style="display: block; margin: auto;" /></p>
+</div>
+<div id="selected-learning-rates" class="section level3">
+<h3>9.3. Selected learning rates</h3>
+<p>The bars count learning-rate selections by group and variant. The
+most frequent selected learning rate is 0.0000625 (155 of 600
+selections), followed by 0.000125 (141). All six investigated learning
+rates occur in the final selection. The frequencies are conditional on
+the candidate sets and their inner RMSE.</p>
+<pre class="r"><code>ggplot(selected_configurations, aes(factor(Learning_rate), fill = Model)) +
+  geom_bar(position = &quot;dodge&quot;) + facet_wrap(~ Group) +
+  labs(x = &quot;Learning rate&quot;, y = &quot;Selected configurations&quot;, fill = &quot;Model&quot;) +
+  theme_gdocs() + theme(axis.text.x = element_text(angle = 45, hjust = 1))</code></pre>
+<p><img src="figure/simulated_data_ann_tuning.Rmd/selected-learning-rate-1.png" width="100%" style="display: block; margin: auto;" /></p>
+</div>
+<div id="selected-l1-penalties" class="section level3">
+<h3>9.4. Selected L1 penalties</h3>
+<p>Only variants with a positive L1 coefficient are shown; each selected
+configuration contributes one count. Among the 300 selections with an
+active L1 penalty, 0.001 is the most frequent coefficient (81
+selections), followed by 0.01 (67). Counts describe the selected penalty
+strengths, not marginal effects of L1.</p>
+<pre class="r"><code>ggplot(subset(selected_configurations, L1 &gt; 0), aes(factor(L1), fill = Model)) +
+  geom_bar(position = &quot;dodge&quot;) + facet_wrap(~ Group) +
+  labs(x = &quot;L1 coefficient&quot;, y = &quot;Selected configurations&quot;, fill = &quot;Model&quot;) +
+  theme_gdocs() + theme(axis.text.x = element_text(angle = 45, hjust = 1))</code></pre>
+<p><img src="figure/simulated_data_ann_tuning.Rmd/selected-l1-1.png" width="100%" style="display: block; margin: auto;" /></p>
+</div>
+<div id="selected-l2-penalties" class="section level3">
+<h3>9.5. Selected L2 penalties</h3>
+<p>Only variants with a positive L2 coefficient are shown. Among the 300
+selections with an active L2 penalty, 0.00001 is most frequent (76
+selections), followed by 0.01 (72). Because architecture, learning rate
+and penalties are jointly selected, these frequencies do not isolate the
+effect of L2.</p>
+<pre class="r"><code>ggplot(subset(selected_configurations, L2 &gt; 0), aes(factor(L2), fill = Model)) +
+  geom_bar(position = &quot;dodge&quot;) + facet_wrap(~ Group) +
+  labs(x = &quot;L2 coefficient&quot;, y = &quot;Selected configurations&quot;, fill = &quot;Model&quot;) +
+  theme_gdocs() + theme(axis.text.x = element_text(angle = 45, hjust = 1))</code></pre>
+<p><img src="figure/simulated_data_ann_tuning.Rmd/selected-l2-1.png" width="100%" style="display: block; margin: auto;" /></p>
+</div>
+</div>
+<div id="training-diagnostics" class="section level2">
+<h2>10. Training diagnostics</h2>
+<p>Early-stopping behavior and undefined correlations are reported
+without excluding candidates or repeating fits. An undefined Pearson
+correlation does not invalidate a finite RMSE. The epoch ceiling refers
+to inner tuning, not the separate final epoch selection.</p>
+<pre class="r"><code>diagnostics &lt;- aggregate(cbind(Fits = rep(1L, nrow(fold_results)),
+                                Constant = as.integer(fold_results$Constant_prediction),
+                                Undefined_Pearson = as.integer(!is.finite(fold_results$Pearson)),
+                                Epoch_ceiling = as.integer(fold_results$Hit_epoch_ceiling),
+                                Patience = as.integer(fold_results$Stopped_by_patience)) ~ Group + Model,
+                         fold_results, sum)
+knitr::kable(diagnostics, row.names = FALSE, caption = &quot;Internal training diagnostics&quot;)</code></pre>
+<table>
+<caption>Internal training diagnostics</caption>
+<colgroup>
+<col width="8%" />
+<col width="13%" />
+<col width="8%" />
+<col width="12%" />
+<col width="25%" />
+<col width="19%" />
+<col width="12%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th align="left">Group</th>
+<th align="left">Model</th>
+<th align="right">Fits</th>
+<th align="right">Constant</th>
+<th align="right">Undefined_Pearson</th>
+<th align="right">Epoch_ceiling</th>
+<th align="right">Patience</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">C1</td>
+<td align="left">ANN_0</td>
+<td align="right">4800</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">4800</td>
+</tr>
+<tr class="even">
+<td align="left">C2</td>
+<td align="left">ANN_0</td>
+<td align="right">4800</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">4800</td>
+</tr>
+<tr class="odd">
+<td align="left">C3</td>
+<td align="left">ANN_0</td>
+<td align="right">4800</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">4800</td>
+</tr>
+<tr class="even">
+<td align="left">C4</td>
+<td align="left">ANN_0</td>
+<td align="right">4800</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">4800</td>
+</tr>
+<tr class="odd">
+<td align="left">C5</td>
+<td align="left">ANN_0</td>
+<td align="right">4800</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">4800</td>
+</tr>
+<tr class="even">
+<td align="left">C6</td>
+<td align="left">ANN_0</td>
+<td align="right">4800</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">4800</td>
+</tr>
+<tr class="odd">
+<td align="left">C1</td>
+<td align="left">ANN_L1</td>
+<td align="right">7572</td>
+<td align="right">51</td>
+<td align="right">51</td>
+<td align="right">158</td>
+<td align="right">7414</td>
+</tr>
+<tr class="even">
+<td align="left">C2</td>
+<td align="left">ANN_L1</td>
+<td align="right">7524</td>
+<td align="right">28</td>
+<td align="right">28</td>
+<td align="right">83</td>
+<td align="right">7441</td>
+</tr>
+<tr class="odd">
+<td align="left">C3</td>
+<td align="left">ANN_L1</td>
+<td align="right">7548</td>
+<td align="right">40</td>
+<td align="right">40</td>
+<td align="right">99</td>
+<td align="right">7449</td>
+</tr>
+<tr class="even">
+<td align="left">C4</td>
+<td align="left">ANN_L1</td>
+<td align="right">7540</td>
+<td align="right">30</td>
+<td align="right">30</td>
+<td align="right">104</td>
+<td align="right">7436</td>
+</tr>
+<tr class="odd">
+<td align="left">C5</td>
+<td align="left">ANN_L1</td>
+<td align="right">7552</td>
+<td align="right">41</td>
+<td align="right">41</td>
+<td align="right">116</td>
+<td align="right">7436</td>
+</tr>
+<tr class="even">
+<td align="left">C6</td>
+<td align="left">ANN_L1</td>
+<td align="right">7544</td>
+<td align="right">39</td>
+<td align="right">39</td>
+<td align="right">135</td>
+<td align="right">7409</td>
+</tr>
+<tr class="odd">
+<td align="left">C1</td>
+<td align="left">ANN_L1_L2</td>
+<td align="right">16388</td>
+<td align="right">75</td>
+<td align="right">75</td>
+<td align="right">270</td>
+<td align="right">16118</td>
+</tr>
+<tr class="even">
+<td align="left">C2</td>
+<td align="left">ANN_L1_L2</td>
+<td align="right">16376</td>
+<td align="right">40</td>
+<td align="right">40</td>
+<td align="right">178</td>
+<td align="right">16198</td>
+</tr>
+<tr class="odd">
+<td align="left">C3</td>
+<td align="left">ANN_L1_L2</td>
+<td align="right">16384</td>
+<td align="right">59</td>
+<td align="right">59</td>
+<td align="right">167</td>
+<td align="right">16217</td>
+</tr>
+<tr class="even">
+<td align="left">C4</td>
+<td align="left">ANN_L1_L2</td>
+<td align="right">16388</td>
+<td align="right">47</td>
+<td align="right">47</td>
+<td align="right">177</td>
+<td align="right">16211</td>
+</tr>
+<tr class="odd">
+<td align="left">C5</td>
+<td align="left">ANN_L1_L2</td>
+<td align="right">16372</td>
+<td align="right">63</td>
+<td align="right">63</td>
+<td align="right">208</td>
+<td align="right">16164</td>
+</tr>
+<tr class="even">
+<td align="left">C6</td>
+<td align="left">ANN_L1_L2</td>
+<td align="right">16384</td>
+<td align="right">62</td>
+<td align="right">62</td>
+<td align="right">219</td>
+<td align="right">16165</td>
+</tr>
+<tr class="odd">
+<td align="left">C1</td>
+<td align="left">ANN_L2</td>
+<td align="right">7184</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">1</td>
+<td align="right">7183</td>
+</tr>
+<tr class="even">
+<td align="left">C2</td>
+<td align="left">ANN_L2</td>
+<td align="right">7180</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">7180</td>
+</tr>
+<tr class="odd">
+<td align="left">C3</td>
+<td align="left">ANN_L2</td>
+<td align="right">7184</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">1</td>
+<td align="right">7183</td>
+</tr>
+<tr class="even">
+<td align="left">C4</td>
+<td align="left">ANN_L2</td>
+<td align="right">7188</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">7188</td>
+</tr>
+<tr class="odd">
+<td align="left">C5</td>
+<td align="left">ANN_L2</td>
+<td align="right">7172</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">7172</td>
+</tr>
+<tr class="even">
+<td align="left">C6</td>
+<td align="left">ANN_L2</td>
+<td align="right">7184</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">7184</td>
+</tr>
+</tbody>
+</table>
+<p>Of the 215,464 unique internal evaluations, 213,548 (99.11%) ended by
+patience and 1,916 (0.89%) reached the epoch ceiling without a patience
+stop. The 575 constant predictions coincide with 575 undefined Pearson
+correlations (0.27% of evaluations); these occur in L1-containing
+variants. The diagnostics describe all evaluated candidates, not only
+the selected configurations. These small proportions do not establish
+that every fit converged to a global optimum, but they do not motivate
+repeating the completed search.</p>
+<p>The next figure summarizes each selected candidate by the median best
+early-stopping epoch across its four inner folds. The logarithmic scale
+helps show the variation in training duration. Across the 600 selected
+configurations, the within-candidate median best epoch ranges from 1 to
+1,128. C1 has the largest median across its 100 selected configurations
+(76 epochs), whereas C5 and C6 have medians near 12 epochs. This is an
+internal training diagnostic, not the duration used for the final
+refit.</p>
+<pre class="r"><code>ggplot(selected_configurations, aes(Model, Median_EarlyStop_epoch, fill = Model)) +
+  geom_boxplot(outlier.size = 0.5) + facet_wrap(~ Group) +
+  scale_y_log10() + labs(x = NULL, y = &quot;Median best internal epoch (log scale)&quot;) +
+  theme_gdocs() + theme(legend.position = &quot;none&quot;, axis.text.x = element_text(angle = 30, hjust = 1))</code></pre>
+<p><img src="figure/simulated_data_ann_tuning.Rmd/selected-epochs-1.png" width="100%" style="display: block; margin: auto;" /></p>
+</div>
+<div id="output-artifacts" class="section level2">
+<h2>11. Output artifacts</h2>
+<p>The dataset-specific artifacts below provide the definitive internal
+tuning results for the subsequent ANN module. The selection SHA-256 is
+calculated from the actual CSV before reading it and checked again
+before export. The metadata file contains one list object recording the
+source selection hash and the computational settings. The selection is
+preserved as stored in the unified archive. These files do not contain
+external predictions or external metrics. The historical tuning
+artifacts are not overwritten.</p>
+<pre class="r"><code>stopifnot(identical(digest::digest(selection_file, algo = &quot;sha256&quot;,
+                                 file = TRUE, serialize = FALSE),
+                    selection_sha256))
+dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
+# Persist the task-specific schedule as well as all internal results.
+saveRDS(candidate_grid, file.path(output_dir, &quot;candidate_grid.rds&quot;))
+saveRDS(candidate_summary, file.path(output_dir, &quot;candidate_summary.rds&quot;))
+saveRDS(fold_results, file.path(output_dir, &quot;fold_results.rds&quot;))
+saveRDS(selected_configurations, file.path(output_dir, &quot;selected_configurations.rds&quot;))
+run_metadata &lt;- list(dataset = dataset, reference_commit = &quot;7c766633400609204ad7e33e5e615339b5fb767b&quot;,
+                     selection_sha256 = selection_sha256,
+                     tasks = nrow(tasks), candidates = nrow(candidate_summary),
+                     inner_fits = nrow(fold_results), selected = nrow(selected_configurations),
+                     max_epochs = 2000L, patience = 25L, min_delta = 1e-6,
+                     early_validation_fraction = 0.15,
+                     training_calls_in_render = 0L, outer_metrics_used = FALSE)
+saveRDS(run_metadata, file.path(output_dir, &quot;run_metadata.rds&quot;))
+knitr::kable(data.frame(Artifact = c(&quot;candidate_grid.rds&quot;, &quot;candidate_summary.rds&quot;,
+                                      &quot;fold_results.rds&quot;, &quot;selected_configurations.rds&quot;,
+                                      &quot;run_metadata.rds&quot;),
+                         Records = c(nrow(candidate_grid), nrow(candidate_summary),
+                                     nrow(fold_results), nrow(selected_configurations), 1L)),
+             row.names = FALSE, caption = &quot;Definitive tuning outputs&quot;)</code></pre>
+<table>
+<caption>Definitive tuning outputs</caption>
+<thead>
+<tr class="header">
+<th align="left">Artifact</th>
+<th align="right">Records</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">candidate_grid.rds</td>
+<td align="right">53866</td>
+</tr>
+<tr class="even">
+<td align="left">candidate_summary.rds</td>
+<td align="right">53866</td>
+</tr>
+<tr class="odd">
+<td align="left">fold_results.rds</td>
+<td align="right">215464</td>
+</tr>
+<tr class="even">
+<td align="left">selected_configurations.rds</td>
+<td align="right">600</td>
+</tr>
+<tr class="odd">
+<td align="left">run_metadata.rds</td>
+<td align="right">1</td>
+</tr>
+</tbody>
+</table>
+<pre class="r"><code>cat(&quot;E01H4_TUNING_RENDER_PASS_NO_TRAINING:&quot;, dataset, &quot;\n&quot;)</code></pre>
+<pre><code>E01H4_TUNING_RENDER_PASS_NO_TRAINING: simulated </code></pre>
+<p>The next module loads the selected hyperparameters and handles final
+epoch selection, final fitting and held-out prediction. The archived
+final refits already exist for every selected configuration; their
+integration is separate from this tuning tutorial.</p>
+<br>
+<p>
+<button type="button" class="btn btn-default btn-workflowr btn-workflowr-sessioninfo" data-toggle="collapse" data-target="#workflowr-sessioninfo" style="display: block;">
+<span class="glyphicon glyphicon-wrench" aria-hidden="true"></span>
+Session information
+</button>
+</p>
+<div id="workflowr-sessioninfo" class="collapse">
+<pre class="r"><code>sessionInfo()</code></pre>
+<pre><code>R version 4.5.1 (2025-06-13 ucrt)
+Platform: x86_64-w64-mingw32/x64
+Running under: Windows 11 x64 (build 26300)
+
+Matrix products: default
+  LAPACK version 3.12.1
+
+locale:
+[1] LC_COLLATE=Portuguese_Brazil.utf8  LC_CTYPE=Portuguese_Brazil.utf8   
+[3] LC_MONETARY=Portuguese_Brazil.utf8 LC_NUMERIC=C                      
+[5] LC_TIME=Portuguese_Brazil.utf8    
+
+time zone: America/Sao_Paulo
+tzcode source: internal
+
+attached base packages:
+[1] stats     graphics  grDevices datasets  utils     methods   base     
+
+other attached packages:
+[1] ggthemes_6.0.0  ggplot2_4.0.3   knitr_1.50      workflowr_1.7.2
+
+loaded via a namespace (and not attached):
+ [1] gtable_0.3.6       jsonlite_2.0.0     dplyr_1.1.4        compiler_4.5.1    
+ [5] renv_1.1.8         promises_1.5.0     tidyselect_1.2.1   Rcpp_1.1.2        
+ [9] stringr_1.6.0      git2r_0.36.2       callr_3.7.6        later_1.4.4       
+[13] jquerylib_0.1.4    scales_1.4.0       yaml_2.3.12        fastmap_1.2.0     
+[17] R6_2.6.1           labeling_0.4.3     generics_0.1.4     tibble_3.3.1      
+[21] rprojroot_2.1.1    RColorBrewer_1.1-3 bslib_0.9.0        pillar_1.11.1     
+[25] rlang_1.1.7        cachem_1.1.0       stringi_1.8.7      httpuv_1.6.16     
+[29] xfun_0.54          S7_0.2.2           getPass_0.2-4      fs_1.6.6          
+[33] sass_0.4.10        otel_0.2.0         cli_3.6.5          withr_3.0.2       
+[37] magrittr_2.0.4     ps_1.9.1           grid_4.5.1         digest_0.6.39     
+[41] processx_3.8.6     rstudioapi_0.17.1  lifecycle_1.0.5    vctrs_0.7.1       
+[45] evaluate_1.0.5     glue_1.8.0         farver_2.1.2       whisker_0.4.1     
+[49] purrr_1.2.2        rmarkdown_2.30     httr_1.4.7         tools_4.5.1       
+[53] pkgconfig_2.0.3    htmltools_0.5.9   </code></pre>
+</div>
+</div>
+
+<div id="rmd-source-code">LS0tCnRpdGxlOiAiU2ltdWxhdGVkIGRhdGE6IEFOTiBoeXBlcnBhcmFtZXRlciB0dW5pbmciCmF1dGhvcjoKICAtIFdldmVydG9uIEdvbWVzIGRhIENvc3RhCmRhdGU6ICJgciBTeXMuRGF0ZSgpYCIKc2l0ZTogd29ya2Zsb3dyOjp3Zmxvd19zaXRlCm91dHB1dDoKICB3b3JrZmxvd3I6OndmbG93X2h0bWw6CiAgICB0b2M6IHRydWUKICAgIHRvY19kZXB0aDogMwogICAgdG9jX2Zsb2F0OiB0cnVlCiAgICBjb2RlX2Rvd25sb2FkOiB0cnVlCiAgICBjb2RlX2ZvbGRpbmc6IHNob3cKICAgIHBhbmRvY19hcmdzOiBbIi0tZnJvbT1tYXJrZG93bithdXRvbGlua19iYXJlX3VyaXMrdGV4X21hdGhfc2luZ2xlX2JhY2tzbGFzaC1uYXRpdmVfZGl2cyJdCmVkaXRvcl9vcHRpb25zOgogIGNodW5rX291dHB1dF90eXBlOiBjb25zb2xlCi0tLQoKIyMgMS4gUHVycG9zZQoKVGhpcyBtb2R1bGUgc2VsZWN0cyBoeXBlcnBhcmFtZXRlcnMgZm9yIGZvdXIgZmVlZC1mb3J3YXJkIGdlbm9taWMgcHJlZGljdGlvbgptb2RlbHM6IGBBTk5fMGAsIGBBTk5fTDFgLCBgQU5OX0wyYCBhbmQgYEFOTl9MMV9MMmAuIEl0IGlzIHNlcGFyYXRlZCBmcm9tCltmaW5hbCBBTk4gZml0dGluZyBhbmQgZXZhbHVhdGlvbl0oc2ltdWxhdGVkX2RhdGFfYW5uLmh0bWwpIGJlY2F1c2UgdGhlCm5lc3RlZCBzZWFyY2ggaXMgY29tcHV0YXRpb25hbGx5IGV4cGVuc2l2ZS4gUm91dGluZSByZW5kZXJpbmcgcmVzdG9yZXMgdGhlCmNvbXBsZXRlZCBpbnRlcm5hbCBldmFsdWF0aW9ucyByYXRoZXIgdGhhbiB0cmFpbmluZyB0aGUgbmV0d29ya3MgYWdhaW4uCgpUaGUgZGVmaW5pdGl2ZSBzZWFyY2ggY29tYmluZXMgdGhlIGRpc3RpbmN0IGNvbmZpZ3VyYXRpb25zIGV2YWx1YXRlZCBkdXJpbmcKdGhlIGRldmVsb3BtZW50IG9mIHRoZSB0dW5pbmcgcHJvY2VkdXJlLiBDYW5kaWRhdGUgc2V0cyB3ZXJlIGFzc2VtYmxlZCB0aHJvdWdoCmFuIGluaXRpYWwgY29uZGl0aW9uYWwgc2VhcmNoIGFuZCBzdWJzZXF1ZW50IGpvaW50IHNlYXJjaGVzIHdpdGggZXhwYW5kZWQgYW5kCnJlZmluZWQgZG9tYWlucy4gVGhlIHJlc3VsdGluZyBzZXQgaXMgdGFzay1zcGVjaWZpYzsgaXQgaXMgbmVpdGhlciBhIGNvbXBsZXRlCmZhY3RvcmlhbCBncmlkIG5vciBhIHNpbmdsZSBwcm9zcGVjdGl2ZWx5IHNhbXBsZWQgdW5pZm9ybSBncmlkLiBEdXBsaWNhdGUKY29uZmlndXJhdGlvbnMgaW4gdGhlIHNhbWUgdGFzayB3ZXJlIGV2YWx1YXRlZCBvbmx5IG9uY2UgaW4gdGhlIGNvbnNvbGlkYXRlZApyZXN1bHRzLiBUaGUgaGlzdG9yaWNhbCBzZWFyY2ggc3RhZ2VzIHJlbWFpbiBkb2N1bWVudGVkIHNlcGFyYXRlbHk7IHRoZQpzZWxlY3Rpb24gaGVyZSB0cmVhdHMgZXZlcnkgZXZhbHVhdGVkIGNvbmZpZ3VyYXRpb24gYXMgcGFydCBvZiBvbmUgY2FuZGlkYXRlIHNldC4KCkVhY2ggcmVndWxhcml6YXRpb24gdmFyaWFudCBzZWxlY3RzIGl0cyBvd24gYXJjaGl0ZWN0dXJlLCBsZWFybmluZyByYXRlIGFuZAphcHBsaWNhYmxlIHBlbmFsdHkgY29lZmZpY2llbnRzLiBPbmx5IGludGVybmFsIGFzc2Vzc21lbnQgUk1TRSBhbmQgdGhlCnNwZWNpZmllZCB0aWUtYnJlYWtlcnMgZGV0ZXJtaW5lIHNlbGVjdGlvbi4gTm8gb3V0ZXItYXNzZXNzbWVudCByZXNwb25zZSBvcgpleHRlcm5hbCBwcmVkaWN0aXZlIG1ldHJpYyBpcyB1c2VkIHRvIGNob29zZSBhIGNvbmZpZ3VyYXRpb24uIFRoZSBzZWFyY2ggd2FzCnJlZmluZWQgcmV0cm9zcGVjdGl2ZWx5LCBzbyB0aGUgZXhpc3Rpbmcgb3V0ZXIgZm9sZHMgYXJlIG5vdCBhIG5ldyBpbmRlcGVuZGVudAp2YWxpZGF0aW9uIG9mIHRoZSByZXN1bHRpbmcgcHJvY2VkdXJlLgoKIyMgMi4gQ29tcHV0YXRpb25hbCBlbnZpcm9ubWVudAoKVGhlIG5vcm1hbCBidWlsZCB1c2VzIGBrbml0cmAsIGBnZ3Bsb3QyYCwgYGdndGhlbWVzYCBhbmQgYGRpZ2VzdGAgKGZvcgpTSEEtMjU2IHZlcmlmaWNhdGlvbikuIGB0b3JjaGAgaXMgbmVlZGVkCm9ubHkgdG8gcmVwcm9kdWNlIHRoZSBleHBlbnNpdmUgaW5uZXIgZml0cy4gVGhlIHRyYWluaW5nIGNvZGUgaXMgaW5jbHVkZWQKYmVsb3cgYXMgbm9uLWV2YWx1YXRlZCBjaHVua3M7IGl0IGlzIG5ldmVyIGNhbGxlZCBieSBvcmRpbmFyeSByZW5kZXJpbmcuCgpgYGB7ciBzZXR1cCwgaW5jbHVkZT1GQUxTRX0Ka25pdHI6Om9wdHNfY2h1bmskc2V0KGVjaG8gPSBUUlVFLCB3YXJuaW5nID0gRkFMU0UsIG1lc3NhZ2UgPSBGQUxTRSwKICAgICAgICAgICAgICAgICAgICAgIGNhY2hlID0gRkFMU0UsIGZpZy5hbGlnbiA9ICJjZW50ZXIiLCBvdXQud2lkdGggPSAiMTAwJSIpCm9wdGlvbnMoc3RyaW5nc0FzRmFjdG9ycyA9IEZBTFNFKQpgYGAKCmBgYHtyIHBhY2thZ2VzfQpsaWJyYXJ5KGtuaXRyKQpsaWJyYXJ5KGdncGxvdDIpCmxpYnJhcnkoZ2d0aGVtZXMpCmBgYAoKIyMgMy4gSW5wdXQgZGF0YQoKVGhlIHNhbWUgc2l4IHNpbXVsYXRpb24gc2NlbmFyaW9zIGFuZCAxLDAwMCBpbmRpdmlkdWFscyB3aXRoIDQsMDEwIG1hcmtlcnMgYXJlIHJldGFpbmVkLiBQaGVub3R5cGVzIGFyZSB0aGUgaW50ZXJuYWwgdHVuaW5nIHJlc3BvbnNlcy4gVHJ1ZSBnZW5ldGljIHZhbHVlcyBhcmUgbm90IHVzZWQgZm9yIHR1bmluZy4KCmBgYHtyIGlucHV0LWRhdGF9CmRhdGFzZXQgPC0gInNpbXVsYXRlZCIKY29tbW9uIDwtIHJlYWRSRFMoIm91dHB1dC9zaW11bGF0ZWQvYXVkaXQvcHJlcHJvY2Vzc2VkX3NpbXVsYXRlZF9jb21tb24ucmRzIikKY3YgPC0gcmVhZFJEUygib3V0cHV0L3NpbXVsYXRlZC92YWxpZGF0aW9uL3NpbXVsYXRlZF9jdl9kZXNpZ24ucmRzIikKZ2VubyA8LSBjb21tb24kZ2Vub3R5cGVfbTEwMQppZHMgPC0gc2VxX2xlbihucm93KGdlbm8pKQpncm91cHMgPC0gY29sbmFtZXMoY29tbW9uJHBoZW5vdHlwZSkKcGhlbm90eXBlIDwtIGNvbW1vbiRwaGVub3R5cGUKYmFzZSA8LSAib3V0cHV0L2Fubl9pbXByb3ZlbWVudC9FMDFfam9pbnRfdHVuaW5nIgp1bmlmaWVkX2RpciA8LSBmaWxlLnBhdGgoYmFzZSwgIkUwMUhfdW5pZmllZF90dW5pbmciKQpvdXRwdXRfZGlyIDwtIGZpbGUucGF0aCh1bmlmaWVkX2RpciwgInR1dG9yaWFsX3R1bmluZyIsIGRhdGFzZXQpCnRhc2tzIDwtIHJlYWQuY3N2KGZpbGUucGF0aChiYXNlLCAiZGVzaWduIiwgInRhc2tfbWFuaWZlc3QuY3N2IikpCnRhc2tzIDwtIHRhc2tzW3Rhc2tzJERhdGFzZXQgPT0gZGF0YXNldCwgLCBkcm9wID0gRkFMU0VdCnNlZWRzIDwtIHJlYWQuY3N2KGZpbGUucGF0aChiYXNlLCAiZGVzaWduIiwgImlubmVyX3NlZWRfbWFuaWZlc3QuY3N2IikpCnNlZWRzIDwtIHNlZWRzW3NlZWRzJERhdGFzZXQgPT0gZGF0YXNldCwgLCBkcm9wID0gRkFMU0VdCnN0b3BpZm5vdChucm93KGdlbm8pID09IDEwMDBMLCBuY29sKGdlbm8pID09IDQwMTBMLAogICAgICAgICAgbGVuZ3RoKHVuaXF1ZShpZHMpKSA9PSAxMDAwTCwgbnJvdyh0YXNrcykgPT0gMTUwTCwKICAgICAgICAgIG5yb3coc2VlZHMpID09IDI0MDBMLCBsZW5ndGgoY3Ykb3V0ZXJfc3BsaXRzKSA9PSAyNUwpCmtuaXRyOjprYWJsZShkYXRhLmZyYW1lKEluZGl2aWR1YWxzID0gbnJvdyhnZW5vKSwgTWFya2VycyA9IG5jb2woZ2VubyksCiAgICAgICAgICAgICAgICAgICAgICAgICBHcm91cHMgPSBsZW5ndGgoZ3JvdXBzKSwgVGFza3MgPSBucm93KHRhc2tzKSwKICAgICAgICAgICAgICAgICAgICAgICAgIE91dGVyX3NwbGl0cyA9IGxlbmd0aChjdiRvdXRlcl9zcGxpdHMpKSwKICAgICAgICAgICAgIHJvdy5uYW1lcyA9IEZBTFNFLCBjYXB0aW9uID0gIkdlbm9taWMgZGF0YSBhbmQgZml4ZWQgdmFsaWRhdGlvbiBkZXNpZ24iKQpgYGAKCiMjIDQuIE5ldHdvcmsgYXJjaGl0ZWN0dXJlIGFuZCByZWd1bGFyaXphdGlvbgoKQSBmZWVkLWZvcndhcmQgbmV0d29yayBtYXBzIGEgdmVjdG9yIG9mIHN0YW5kYXJkaXplZCBtYXJrZXIgc2NvcmVzIHRvIG9uZQpjb250aW51b3VzIHByZWRpY3Rpb24uIEhpZGRlbiBsYXllcnMgdXNlIFJlTFU7IHRoZSBvdXRwdXQgbGF5ZXIgaXMgbGluZWFyLgpGb3IgdGhlIGZpdHRpbmcgc3Vic2V0LCB0aGUgbG9zcyBpcyB0aGUgbWVhbiBzcXVhcmVkIGVycm9yIGluIHRoZSBzdGFuZGFyZGl6ZWQKcmVzcG9uc2UgcGx1cyBleHBsaWNpdCBMMSBhbmQvb3IgTDIgcGVuYWx0aWVzIG9uIHdlaWdodCBtYXRyaWNlcyAobm90IGJpYXNlcykuCgokJFxtYXRoY2Fse0x9PVxmcmFjezF9e259XHN1bV9pKHlfaV4qLVxoYXQgeV9pXiopXjIgKwpcbGFtYmRhXzFcc3VtX2xcfFdfbFx8XzErXGZyYWN7XGxhbWJkYV8yfXsyfVxzdW1fbFx8V19sXHxfRl4yLiQkCgpIZXJlLCAkbiQgaXMgdGhlIG51bWJlciBvZiBmaXR0aW5nIGluZGl2aWR1YWxzLCAkeV9pXiokIGFuZCAkXGhhdCB5X2leKiQKYXJlIHRoZSBzdGFuZGFyZGl6ZWQgcmVzcG9uc2UgYW5kIGl0cyBwcmVkaWN0aW9uLCBhbmQgJFdfbCQgaXMgdGhlIHdlaWdodAptYXRyaXggb2YgbGF5ZXIgJGwkIChpbmNsdWRpbmcgdGhlIG91dHB1dCBsYXllcikuIFRoZSBMMSB0ZXJtIGlzIHRoZQplbnRyeXdpc2Ugc3VtIG9mIGFic29sdXRlIHdlaWdodHM7IHRoZSBMMiB0ZXJtIGlzIHRoZSBzdW0gb2Ygc3F1YXJlZCB3ZWlnaHRzLAptdWx0aXBsaWVkIGJ5ICRcbGFtYmRhXzIvMiQsIGV4YWN0bHkgYXMgaW1wbGVtZW50ZWQgYmVsb3cuIEJpYXNlcyBhcmUgZXhjbHVkZWQKZnJvbSBib3RoIHBlbmFsdGllcy4gVGhlIGZvdXIgdmFyaWFudHMgZGlmZmVyIGJ5IHdoZXRoZXIgZWFjaCBjb2VmZmljaWVudAppcyB6ZXJvIG9yIHBvc2l0aXZlLgoKYGBge3IgbmV0d29yay12YXJpYW50c30KbW9kZWxzIDwtIGMoIkFOTl8wIiwgIkFOTl9MMSIsICJBTk5fTDIiLCAiQU5OX0wxX0wyIikKa25pdHI6OmthYmxlKGRhdGEuZnJhbWUoTW9kZWwgPSBtb2RlbHMsCiAgICAgICAgICAgICAgICAgICAgICAgICBMMSA9IGMoIlplcm8iLCAiUG9zaXRpdmUiLCAiWmVybyIsICJQb3NpdGl2ZSIpLAogICAgICAgICAgICAgICAgICAgICAgICAgTDIgPSBjKCJaZXJvIiwgIlplcm8iLCAiUG9zaXRpdmUiLCAiUG9zaXRpdmUiKSksCiAgICAgICAgICAgICByb3cubmFtZXMgPSBGQUxTRSwgY2FwdGlvbiA9ICJFeHBsaWNpdCB3ZWlnaHQgcmVndWxhcml6YXRpb24iKQpgYGAKClRoZSBmb2xsb3dpbmcgYXJjaGl0ZWN0dXJlIGRlZmluaXRpb25zIHJlcHJvZHVjZSB0aGUgbmluZSBjb25maWd1cmF0aW9ucwp1c2VkIGluIHRoZSBhcmNoaXZlZCBldmFsdWF0aW9ucy4KCmBgYHtyIGFyY2hpdGVjdHVyZXN9CkFSQ0hJVEVDVFVSRVMgPC0gbGlzdCgKICBgMmAgPSBjKDJMKSwKICBgNGAgPSBjKDRMKSwKICBgOGAgPSBjKDhMKSwKICBgMTZgID0gYygxNkwpLAogIGAzMmAgPSBjKDMyTCksCiAgYDgtNGAgPSBjKDhMLCA0TCksCiAgYDE2LThgID0gYygxNkwsIDhMKSwKICBgMzItMTZgID0gYygzMkwsIDE2TCksCiAgYDY0LTMyYCA9IGMoNjRMLCAzMkwpCikKYXJjaGl0ZWN0dXJlX3RhYmxlIDwtIGRhdGEuZnJhbWUoCiAgQXJjaGl0ZWN0dXJlID0gbmFtZXMoQVJDSElURUNUVVJFUyksCiAgSGlkZGVuX2xheWVycyA9IGxlbmd0aHMoQVJDSElURUNUVVJFUyksCiAgUGFyYW1ldGVycyA9IHZhcHBseShBUkNISVRFQ1RVUkVTLCBmdW5jdGlvbihoKSB7CiAgICBzdW0oYyhuY29sKGdlbm8pLCBoKSAqIGMoaCwgMUwpICsgYyhoLCAxTCkpCiAgfSwgbnVtZXJpYygxKSkpCmtuaXRyOjprYWJsZShhcmNoaXRlY3R1cmVfdGFibGUsIHJvdy5uYW1lcyA9IEZBTFNFLCBjYXB0aW9uID0gIkhpZGRlbiBsYXllcnMgYW5kIHRyYWluYWJsZSBwYXJhbWV0ZXJzIikKYGBgCgojIyA1LiBIeXBlcnBhcmFtZXRlciBzZWFyY2ggc3BhY2UKCiMjIyA1LjEuIEludmVzdGlnYXRlZCBkb21haW4KClRoZSBkb21haW4gaW5jbHVkZXMgc2l4IGxlYXJuaW5nIHJhdGVzLCBuaW5lIHBvc2l0aXZlIEwxIHZhbHVlcyBhbmQgc2V2ZW4KcG9zaXRpdmUgTDIgdmFsdWVzLiBaZXJvIGlzIHVzZWQgZm9yIGFuIGluYWN0aXZlIHBlbmFsdHkuIE9ubHkgdGhlIGNvbWJpbmF0aW9ucwphY3R1YWxseSBldmFsdWF0ZWQgYXJlIGluY2x1ZGVkLCB3aXRoIG9uZSByb3cgcGVyIHRhc2sgYW5kIGNvbmZpZ3VyYXRpb24uCgpgYGB7ciBzZWFyY2gtZG9tYWlufQprbml0cjo6a2FibGUoZGF0YS5mcmFtZSgKICBIeXBlcnBhcmFtZXRlciA9IGMoIkFyY2hpdGVjdHVyZSIsICJMZWFybmluZyByYXRlIiwgIkwxIiwgIkwyIiksCiAgVmFsdWVzID0gYyhwYXN0ZShuYW1lcyhBUkNISVRFQ1RVUkVTKSwgY29sbGFwc2UgPSAiLCAiKSwKICAgICAgICAgICAgICIwLjAwMDAzMTI1LCAwLjAwMDA2MjUsIDAuMDAwMTI1LCAwLjAwMDI1LCAwLjAwMDUsIDAuMDAxIiwKICAgICAgICAgICAgICIwLCAwLjAwMDAwMSwgMC4wMDAwMSwgMC4wMDAxLCAwLjAwMDMsIDAuMDAxLCAwLjAwMywgMC4wMSwgMC4wMywgMC4xIiwKICAgICAgICAgICAgICIwLCAwLjAwMDAwMSwgMC4wMDAwMSwgMC4wMDAxLCAwLjAwMSwgMC4wMSwgMC4wMywgMC4xIikpLAogIHJvdy5uYW1lcyA9IEZBTFNFLCBjYXB0aW9uID0gIlZhbHVlcyBpbnZlc3RpZ2F0ZWQgYWNyb3NzIHRoZSB1bmlmaWVkIHNlYXJjaCIpCmBgYAoKIyMjIDUuMi4gQWN0dWFsIGNhbmRpZGF0ZSBjb25maWd1cmF0aW9ucwoKVGhlIGNvbnNvbGlkYXRlZCBjYW5kaWRhdGUgdGFibGUgaXMgdGhlIHNvdXJjZSBvZiB0aGUgZXhhY3Qgc2VhcmNoIHNjaGVkdWxlLgpUaGUgc2NoZWR1bGUgY29udGFpbnMgb25seSBpZGVudGl0aWVzIGFuZCBoeXBlcnBhcmFtZXRlcnM7IGl0cyBjb25zdHJ1Y3Rpb24KYmVsb3cgZG9lcyBub3QgcmVhZCBleHRlcm5hbCBwZXJmb3JtYW5jZSBvciBtb2RpZnkgdGhlIGNhbmRpZGF0ZSBzZXQuCgpgYGB7ciBjYW5kaWRhdGUtc2NoZWR1bGV9CmNhbmRpZGF0ZV9zdW1tYXJ5IDwtIHJlYWQuY3N2KGZpbGUucGF0aCh1bmlmaWVkX2RpciwgImNhbmRpZGF0ZV9zdW1tYXJ5LmNzdiIpLAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICBjb2xDbGFzc2VzID0gYyhBcmNoaXRlY3R1cmUgPSAiY2hhcmFjdGVyIiksCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIG5hLnN0cmluZ3MgPSBjKCJOQSIsICJOYU4iLCAiIikpCmNhbmRpZGF0ZV9zdW1tYXJ5IDwtIGNhbmRpZGF0ZV9zdW1tYXJ5W2NhbmRpZGF0ZV9zdW1tYXJ5JERhdGFzZXQgPT0gZGF0YXNldCwgLCBkcm9wID0gRkFMU0VdCmlkZW50aXR5X2NvbHVtbnMgPC0gYygiRGF0YXNldCIsICJHcm91cCIsICJSZXBldGl0aW9uIiwgIkZvbGQiLCAiU3BsaXRJRCIsICJUYXNrSUQiKQpjb25maWdfY29sdW1ucyA8LSBjKCJDb25maWdJRCIsICJNb2RlbCIsICJBcmNoaXRlY3R1cmUiLCAiTGVhcm5pbmdfcmF0ZSIsICJMMSIsICJMMiIsICJUaWVCcmVha0lEIikKY2FuZGlkYXRlX2dyaWQgPC0gY2FuZGlkYXRlX3N1bW1hcnlbLCBjKGlkZW50aXR5X2NvbHVtbnMsIGNvbmZpZ19jb2x1bW5zKV0Kc3RvcGlmbm90KCFhbnlEdXBsaWNhdGVkKGNhbmRpZGF0ZV9ncmlkWywgYygiVGFza0lEIiwgIkNvbmZpZ0lEIildKSwKICAgICAgICAgIHNldGVxdWFsKGNhbmRpZGF0ZV9ncmlkJFRhc2tJRCwgdGFza3MkVGFza0lEKSwKICAgICAgICAgIGFsbChjYW5kaWRhdGVfZ3JpZCRNb2RlbCAlaW4lIG1vZGVscyksCiAgICAgICAgICBhbGwoY2FuZGlkYXRlX2dyaWQkQXJjaGl0ZWN0dXJlICVpbiUgbmFtZXMoQVJDSElURUNUVVJFUykpKQojIENvdW50IGV2YWx1YXRlZCBjb21iaW5hdGlvbnMsIG5vdCBoeXBvdGhldGljYWwgQ2FydGVzaWFuIHByb2R1Y3RzLgpjb3ZlcmFnZSA8LSBhZ2dyZWdhdGUoQ29uZmlnSUQgfiBHcm91cCArIE1vZGVsLCBjYW5kaWRhdGVfZ3JpZCwgbGVuZ3RoKQpuYW1lcyhjb3ZlcmFnZSlbM10gPC0gIkNhbmRpZGF0ZXMiCmNvdmVyYWdlJElubmVyX2ZpdHMgPC0gNEwgKiBjb3ZlcmFnZSRDYW5kaWRhdGVzCmtuaXRyOjprYWJsZShjb3ZlcmFnZSwgcm93Lm5hbWVzID0gRkFMU0UsIGNhcHRpb24gPSAiTnVtYmVyIG9mIGV2YWx1YXRlZCBjYW5kaWRhdGVzIGFuZCBpbm5lciBmaXRzIikKYGBgCgojIyA2LiBOZXN0ZWQgY3Jvc3MtdmFsaWRhdGlvbgoKIyMjIDYuMS4gU2VwYXJhdGlvbiBvZiB0cmFpbmluZyBhbmQgZXZhbHVhdGlvbgoKRml2ZSByZXBldGl0aW9ucyBvZiBmaXZlIG91dGVyIGZvbGRzIGFyZSBmaXhlZC4gRm9yIGVhY2ggb3V0ZXIgdGFzaywgZm91cgppbm5lciBmb2xkcyBhcmUgdXNlZC4gVGhlIGlubmVyIGFuYWx5c2lzIHN1YnNldCBpcyBzcGxpdCBpbnRvIGEgZml0dGluZyBzdWJzZXQKYW5kIGFuIGVhcmx5LXN0b3BwaW5nIHN1YnNldCAoMTUlIHJvdW5kZWQgdG8gdGhlIG5lYXJlc3QgaW50ZWdlcikuIFRoZSBpbm5lcgphc3Nlc3NtZW50IHN1YnNldCBpcyB1c2VkIG9ubHkgZm9yIGNhbmRpZGF0ZSBldmFsdWF0aW9uLiBQcmVwcm9jZXNzaW5nIG1lYW5zCmFuZCBzdGFuZGFyZCBkZXZpYXRpb25zIGFyZSBlc3RpbWF0ZWQgZnJvbSB0aGUgZml0dGluZyBzdWJzZXQsIG5vdCBmcm9tIHRoZQppbm5lciBhc3Nlc3NtZW50IG9yIG91dGVyIGFzc2Vzc21lbnQgaW5kaXZpZHVhbHMuIE1hcmtlciBzY2FsZXMgYmVsb3cKJDEwXnstOH0kIGFyZSByZXBsYWNlZCBieSBvbmU7IHRoZSByZXNwb25zZSBzY2FsZSBpcyBib3VuZGVkIGJlbG93IGJ5ICQxMF57LTh9JC4KCmBgYHtyIHBhcnRpdGlvbi1zaXplc30Kb3V0ZXIgPC0gY3Ykb3V0ZXJfc3BsaXRzW1t0YXNrcyRTcGxpdElEWzFdXV0KaW5uZXIgPC0gY3YkaW5uZXJfc3BsaXRzW1t0YXNrcyRTcGxpdElEWzFdXV1bWyJJMSJdXQpuX2Vhcmx5IDwtIHJvdW5kKDAuMTUgKiBsZW5ndGgoaW5uZXIkYW5hbHlzaXNfaWRzKSkKa25pdHI6OmthYmxlKGRhdGEuZnJhbWUoCiAgU3Vic2V0ID0gYygiT3V0ZXIgYW5hbHlzaXMiLCAiT3V0ZXIgYXNzZXNzbWVudCIsICJJbm5lciBhbmFseXNpcyIsCiAgICAgICAgICAgICAiSW5uZXIgZml0dGluZyIsICJFYXJseSBzdG9wcGluZyIsICJJbm5lciBhc3Nlc3NtZW50IiksCiAgSW5kaXZpZHVhbHMgPSBjKGxlbmd0aChvdXRlciRhbmFseXNpc19pZHMpLCBsZW5ndGgob3V0ZXIkYXNzZXNzbWVudF9pZHMpLAogICAgICAgICAgICAgICAgICBsZW5ndGgoaW5uZXIkYW5hbHlzaXNfaWRzKSwgbGVuZ3RoKGlubmVyJGFuYWx5c2lzX2lkcykgLSBuX2Vhcmx5LAogICAgICAgICAgICAgICAgICBuX2Vhcmx5LCBsZW5ndGgoaW5uZXIkYXNzZXNzbWVudF9pZHMpKSksCiAgcm93Lm5hbWVzID0gRkFMU0UsIGNhcHRpb24gPSAiU2FtcGxlIHNpemVzIGluIHRoZSBmaXJzdCBmaXhlZCBwYXJ0aXRpb24iKQpgYGAKCiMjIyA2LjIuIEZpeGVkIHJhbmRvbS1udW1iZXIgc3RyZWFtcwoKVGhlIG9yaWdpbmFsIGV4cGVyaW1lbnRhbCBzZWVkIG1hbmlmZXN0IGlzIHByZXNlcnZlZC4gVmFsaWRhdGlvbiBzZWVkcyBhcmUKc2hhcmVkIGFjcm9zcyB2YXJpYW50cyBpbiBlYWNoIGlubmVyIGZvbGQ7IGluaXRpYWxpemF0aW9uIHNlZWRzIGFyZSBmaXhlZCBieQp0YXNrLCB2YXJpYW50IGFuZCBmb2xkLiBUaGV5IGFyZSBub3Qgb3B0aW1pemVkLiBUaGUgYXJjaGl2ZWQgcnVuIHVzZXMgdGhlCkwnRWN1eWVyLUNNUkcgZ2VuZXJhdG9yIGFuZCB0aGUgQ1VEQSBiYWNrZW5kLiBUaGUgYWN0dWFsIGZvbGQgYXNzaWdubWVudHMgYXJlCmNoZWNrZWQgYWdhaW5zdCB0aGUgc2F2ZWQgcGFydGl0aW9uIGlkZW50aWZpZXJzIGJlZm9yZSByZXBsYXkuCgpgYGB7ciBzZWVkLXByZXZpZXd9CmtuaXRyOjprYWJsZShoZWFkKHNlZWRzWywgYygiVGFza0lEIiwgIk1vZGVsIiwgIklubmVyRm9sZCIsICJWYWxpZGF0aW9uX3NlZWQiLAogICAgICAgICAgICAgICAgICAgICAgICAgICJJbml0aWFsaXphdGlvbl9zZWVkIildKSwKICAgICAgICAgICAgIHJvdy5uYW1lcyA9IEZBTFNFLCBjYXB0aW9uID0gIkV4YW1wbGUgb2YgZml4ZWQgaW50ZXJuYWwgc2VlZHMiKQpgYGAKCiMjIDcuIEh5cGVycGFyYW1ldGVyIG9wdGltaXphdGlvbgoKIyMjIDcuMS4gVHJhaW5pbmcgY29udHJvbHMKClRoZSBmdWxsLWJhdGNoIEFkYW0gb3B0aW1pemVyIHVwZGF0ZXMgdGhlIHdlaWdodHMgYW5kIGJpYXNlcyB1c2luZyB0aGUKcGVuYWxpemVkIGZpdHRpbmcgbG9zcyBpbiBTZWN0aW9uIDQuIEVhcmx5IHN0b3BwaW5nIGluc3RlYWQgbW9uaXRvcnMgdGhlCioqdW5wZW5hbGl6ZWQgTVNFKiogb2YgdGhlIHN0YW5kYXJkaXplZCByZXNwb25zZSBpbiB0aGUgZWFybHktc3RvcHBpbmcKc3Vic2V0LCB3aXRoIGEgcGF0aWVuY2Ugb2YgMjUgZXBvY2hzLCBhIG1pbmltdW0gaW1wcm92ZW1lbnQgb2YgJDEwXnstNn0kCmFuZCBhIGNlaWxpbmcgb2YgMiwwMDAgZXBvY2hzLiBUaGUgYmVzdCB2YWxpZGF0aW9uIGNoZWNrcG9pbnQgaXMgcmVzdG9yZWQKYmVmb3JlIHByZWRpY3RpbmcgdGhlIGlubmVyIGFzc2Vzc21lbnQgc3Vic2V0LiBQcmVkaWN0aW9ucyBhcmUgdHJhbnNmb3JtZWQKYmFjayB0byB0aGUgb3JpZ2luYWwgcmVzcG9uc2Ugc2NhbGUsIHdoZXJlIFJNU0UgYW5kIFBlYXJzb24gYXJlIGNvbXB1dGVkLgpUaGUgbWVhbiBvZiB0aGUgZm91ciBpbm5lciBhc3Nlc3NtZW50IFJNU0UgdmFsdWVzIGlzIHRoZSBwcmltYXJ5IGNyaXRlcmlvbgpmb3Igc2VsZWN0aW5nIGh5cGVycGFyYW1ldGVyczsgZWFybHktc3RvcHBpbmcgTVNFIGlzIG5vdCB0aGUgcmFua2luZyBtZXRyaWMuIFRoZSBmb2xsb3dpbmcgY2h1bmtzIHByZXNlcnZlCnRoZSBhcHByb3ZlZCBkYXRhc2V0LXNwZWNpZmljIGltcGxlbWVudGF0aW9uIHJhdGhlciB0aGFuIGludHJvZHVjaW5nIGEgbmV3CnRyYWluaW5nIGFsZ29yaXRobS4gKipBbGwgY29tcHV0YXRpb25hbCByZXBsYXkgY2h1bmtzIGFyZSBkaXNhYmxlZC4qKgoKYGBge3IgcmVwbGF5LWVudmlyb25tZW50LCBldmFsPUZBTFNFfQpzdG9waWZub3QoYXMuY2hhcmFjdGVyKHBhY2thZ2VWZXJzaW9uKCJ0b3JjaCIpKSA9PSAiMC4xNi4zIiwKICAgICAgICAgIHRvcmNoOjp0b3JjaF9pc19pbnN0YWxsZWQoKSwgdG9yY2g6OmN1ZGFfaXNfYXZhaWxhYmxlKCkpClJOR2tpbmQoIkwnRWN1eWVyLUNNUkciLCBub3JtYWwua2luZCA9ICJJbnZlcnNpb24iLCBzYW1wbGUua2luZCA9ICJSZWplY3Rpb24iKQppbnB1dCA8LSBsaXN0KGRhdGFzZXQgPSBkYXRhc2V0LCBnZW5vID0gZ2VubywgaWRzID0gaWRzLCBwaGVub3R5cGUgPSBwaGVub3R5cGUsCiAgICAgICAgICAgICAgY3YgPSBjdiwgZ3JvdXBzID0gZ3JvdXBzKQpwYXJ0cyA8LSByZWFkUkRTKGZpbGUucGF0aChiYXNlLCAiZnVuY3Rpb25hbF92YWxpZGF0aW9uIiwgInByZXBhcmF0aW9uIiwgInBhcnRpdGlvbl9pZHMucmRzIikpCmBgYAoKYGBge3IgbmV0d29yay1kZWZpbml0aW9uLCBldmFsPUZBTFNFfQptYWtlX3NpbV9tb2R1bGUgPC0gZnVuY3Rpb24oKSB7CiAgVG9yY2hHZW5vbWljTUxQIDwtIHRvcmNoOjpubl9tb2R1bGUoCiAgICAiVG9yY2hHZW5vbWljTUxQIiwKICAgIGluaXRpYWxpemUgPSBmdW5jdGlvbihpbnB1dF9kaW0sIGhpZGRlbl91bml0cykgewogICAgICBzZWxmJGxpbmVhcnMgPC0gdG9yY2g6Om5uX21vZHVsZV9saXN0KCkKICAgICAgcHJldmlvdXMgPC0gYXMuaW50ZWdlcihpbnB1dF9kaW0pCgogICAgICBmb3IgKGhpZGRlbiBpbiBoaWRkZW5fdW5pdHMpIHsKICAgICAgICBzZWxmJGxpbmVhcnMkYXBwZW5kKAogICAgICAgICAgdG9yY2g6Om5uX2xpbmVhcigKICAgICAgICAgICAgcHJldmlvdXMsCiAgICAgICAgICAgIGFzLmludGVnZXIoaGlkZGVuKQogICAgICAgICAgKQogICAgICAgICkKICAgICAgICBwcmV2aW91cyA8LSBhcy5pbnRlZ2VyKGhpZGRlbikKICAgICAgfQoKICAgICAgc2VsZiRvdXRwdXQgPC0gdG9yY2g6Om5uX2xpbmVhcigKICAgICAgICBwcmV2aW91cywKICAgICAgICAxTAogICAgICApCiAgICB9LAogICAgZm9yd2FyZCA9IGZ1bmN0aW9uKHgpIHsKICAgICAgZm9yIChsYXllcl9pbmRleCBpbiBzZXFfbGVuKGxlbmd0aChzZWxmJGxpbmVhcnMpKSkgewogICAgICAgIHggPC0gdG9yY2g6Om5uZl9yZWx1KAogICAgICAgICAgc2VsZiRsaW5lYXJzW1tsYXllcl9pbmRleF1dKHgpCiAgICAgICAgKQogICAgICB9CiAgICAgIHNlbGYkb3V0cHV0KHgpCiAgICB9CiAgKQoKVG9yY2hHZW5vbWljTUxQCn0KYGBgCgojIyMgNy4yLiBGb2xkLXNwZWNpZmljIHByZXByb2Nlc3NpbmcKClRoZSBmb2xsb3dpbmcgY29kZSBwcmVwYXJlcyBmb3VyIGJ1bmRsZXMgZm9yIHRoZSB0YXNrLiBXaXRoaW4gZWFjaCBpbm5lcgpmb2xkLCBhIGZpeGVkIHNlZWQgcGFydGl0aW9ucyB0aGUgYW5hbHlzaXMgaW5kaXZpZHVhbHMgaW50byBmaXR0aW5nIGFuZAplYXJseS1zdG9wcGluZyBzdWJzZXRzLiBFYWNoIG1hcmtlciBpcyBjZW50ZXJlZCBieSBpdHMgZml0dGluZy1zdWJzZXQgbWVhbgphbmQgZGl2aWRlZCBieSBpdHMgZml0dGluZy1zdWJzZXQgc3RhbmRhcmQgZGV2aWF0aW9uOyBzY2FsZXMgYmVsb3cKJDEwXnstOH0kIGFyZSByZXBsYWNlZCBieSBvbmUuIFJlc3BvbnNlcyBhcmUgY2VudGVyZWQgYW5kIHNjYWxlZCB1c2luZyB0aGUKZml0dGluZy1zdWJzZXQgbWVhbiBhbmQgc3RhbmRhcmQgZGV2aWF0aW9uICh3aXRoIGEgbG93ZXIgYm91bmQgb2YgJDEwXnstOH0kKS4KVGhlIHNhbWUgZXN0aW1hdGVzIHRyYW5zZm9ybSB0aGUgZWFybHktc3RvcHBpbmcgYW5kIGlubmVyLWFzc2Vzc21lbnQKcHJlZGljdG9ycy4gVGhlIGlubmVyLWFzc2Vzc21lbnQgcmVzcG9uc2VzIHJlbWFpbiBvbiB0aGVpciBvcmlnaW5hbCBzY2FsZS4KVGhlIGJ1bmRsZXMgYXJlIHJldXNlZCBhY3Jvc3MgY2FuZGlkYXRlcyB3aXRoaW4gYSB0YXNrLCBzbyBjaGFuZ2VzIGluCmh5cGVycGFyYW1ldGVycyBkbyBub3QgY2hhbmdlIHRoZSBkYXRhIHBhcnRpdGlvbnMgb3Igc2NhbGluZyBlc3RpbWF0ZXMuCgpgYGB7ciBpbnRlcm5hbC1idW5kbGVzLCBldmFsPUZBTFNFfQpzaW1fYnVuZGxlcyA8LSBmdW5jdGlvbihpbnB1dCwgdGFzaywgZGV2aWNlKSB7CgogIGdlbm8gPC0gaW5wdXQkZ2VubzsgaWRzIDwtIGlucHV0JGlkczsgcGhlbm90eXBlIDwtIGlucHV0JHBoZW5vdHlwZTsgY3YgPC0gaW5wdXQkY3YKICBzY2VuYXJpb19uYW1lcyA8LSBpbnB1dCRncm91cHMKICBTRUVEX0dMT0JBTCA8LSBpZihpbnB1dCRkYXRhc2V0PT0ic2ltdWxhdGVkIikgMjAyNjA4MjFMIGVsc2UgMjAyNjExMDVMCiAgTUFYX0VQT0NIUyA8LSAyMDAwTDsgUEFUSUVOQ0UgPC0gMjVMOyBNSU5fREVMVEEgPC0gMWUtNjsgRUFSTFlfVkFMSURBVElPTl9GUkFDVElPTiA8LSAwLjE1CiAgIyBPcmlnaW5hbCB3b3JrZXJzIHVzZWQgZnV0dXJlKC4uLiwgc2VlZD1UUlVFKTsgZXhwbGljaXQgUk5HIGtpbmQgcHJldmVudHMKICAjIGEgc2VyaWFsIGNhbGxlciBzaWxlbnRseSB1c2luZyBNZXJzZW5uZS1Ud2lzdGVyIGZvciB0aGUgc2FtZSBpbnRlZ2VyIHNlZWQuCiAgUk5Ha2luZCgiTCdFY3V5ZXItQ01SRyIsIG5vcm1hbC5raW5kPSJJbnZlcnNpb24iLCBzYW1wbGUua2luZD0iUmVqZWN0aW9uIikKICBBTk5fREVWSUNFX0xBQkVMIDwtIGRldmljZTsgQU5OX0RFVklDRSA8LSB0b3JjaDo6dG9yY2hfZGV2aWNlKGRldmljZSkKCiAgc2NlbmFyaW9faW5kZXggPC0gbWF0Y2godGFzayRTY2VuYXJpbywgc2NlbmFyaW9fbmFtZXMpCiAgaW5uZXIgPC0gY3YkaW5uZXJfc3BsaXRzW1t0YXNrJFNwbGl0SURdXQogIHRhc2tfc3RhcnQgPC0gcHJvYy50aW1lKClbWyJlbGFwc2VkIl1dCgogIGJ1bmRsZXMgPC0gdmVjdG9yKCJsaXN0IiwgNEwpCgogICMgQnVpbGQgZml0dGluZywgZWFybHktdmFsaWRhdGlvbiBhbmQgaGVsZC1vdXQgaW5uZXItYXNzZXNzbWVudCBkYXRhLgogIGZvciAoaW5uZXJfZm9sZCBpbiAxOjQpIHsKICAgIGlubmVyX3NwbGl0IDwtIGlubmVyW1twYXN0ZTAoIkkiLCBpbm5lcl9mb2xkKV1dCgogICAgdmFsaWRhdGlvbl9zZWVkIDwtCiAgICAgIFNFRURfR0xPQkFMICsKICAgICAgc2NlbmFyaW9faW5kZXggKiAxMDAwMDAwTCArCiAgICAgIHRhc2skUmVwZXRpdGlvbiAqIDEwMDAwTCArCiAgICAgIHRhc2skT3V0ZXJGb2xkICogMTAwMEwgKwogICAgICBpbm5lcl9mb2xkICogMTBMCgogICAgc2V0LnNlZWQodmFsaWRhdGlvbl9zZWVkKQogICAgbl92YWxpZGF0aW9uIDwtIGFzLmludGVnZXIoCiAgICAgIHJvdW5kKAogICAgICAgIGxlbmd0aChpbm5lcl9zcGxpdCRhbmFseXNpc19pZHMpICoKICAgICAgICBFQVJMWV9WQUxJREFUSU9OX0ZSQUNUSU9OCiAgICAgICkKICAgICkKICAgIHZhbGlkYXRpb25faWRzIDwtIHNvcnQoCiAgICAgIHNhbXBsZSgKICAgICAgICBpbm5lcl9zcGxpdCRhbmFseXNpc19pZHMsCiAgICAgICAgbl92YWxpZGF0aW9uLAogICAgICAgIHJlcGxhY2UgPSBGQUxTRQogICAgICApCiAgICApCiAgICBmaXRfaWRzIDwtIHNvcnQoCiAgICAgIHNldGRpZmYoCiAgICAgICAgaW5uZXJfc3BsaXQkYW5hbHlzaXNfaWRzLAogICAgICAgIHZhbGlkYXRpb25faWRzCiAgICAgICkKICAgICkKCiAgICBmaXRfaW5kZXggPC0gbWF0Y2goZml0X2lkcywgaWRzKQogICAgdmFsaWRhdGlvbl9pbmRleCA8LSBtYXRjaCh2YWxpZGF0aW9uX2lkcywgaWRzKQogICAgYXNzZXNzbWVudF9pbmRleCA8LSBtYXRjaCgKICAgICAgaW5uZXJfc3BsaXQkYXNzZXNzbWVudF9pZHMsCiAgICAgIGlkcwogICAgKQoKICAgICMgRXN0aW1hdGUgbWFya2VyIG5vcm1hbGl6YXRpb24gdXNpbmcgZml0dGluZyBpbmRpdmlkdWFscyBvbmx5LgogICAgeF9jZW50ZXIgPC0gY29sTWVhbnMoCiAgICAgIGdlbm9bZml0X2luZGV4LCAsIGRyb3AgPSBGQUxTRV0KICAgICkKICAgIHhfc2NhbGUgPC0gYXBwbHkoCiAgICAgIGdlbm9bZml0X2luZGV4LCAsIGRyb3AgPSBGQUxTRV0sCiAgICAgIDIsCiAgICAgIHNkCiAgICApCiAgICB6ZXJvX3ZhcmlhbmNlIDwtIHhfc2NhbGUgPCAxZS04CiAgICB4X3NjYWxlW3plcm9fdmFyaWFuY2VdIDwtIDEKCiAgICAjIFVzZSBmaXR0aW5nIHJlc3BvbnNlcyBvbmx5IHRvIGRldGVybWluZSBwaGVub3R5cGUgc2NhbGluZy4KICAgIHlfY2VudGVyIDwtIG1lYW4oCiAgICAgIHBoZW5vdHlwZVtmaXRfaW5kZXgsIHNjZW5hcmlvX2luZGV4XQogICAgKQogICAgeV9zY2FsZSA8LSBtYXgoCiAgICAgIHNkKHBoZW5vdHlwZVtmaXRfaW5kZXgsIHNjZW5hcmlvX2luZGV4XSksCiAgICAgIDFlLTgKICAgICkKCiAgICB4X2ZpdCA8LSBzd2VlcCgKICAgICAgc3dlZXAoCiAgICAgICAgZ2Vub1tmaXRfaW5kZXgsICwgZHJvcCA9IEZBTFNFXSwKICAgICAgICAyLAogICAgICAgIHhfY2VudGVyLAogICAgICAgICItIgogICAgICApLAogICAgICAyLAogICAgICB4X3NjYWxlLAogICAgICAiLyIKICAgICkKICAgIHhfdmFsaWRhdGlvbiA8LSBzd2VlcCgKICAgICAgc3dlZXAoCiAgICAgICAgZ2Vub1t2YWxpZGF0aW9uX2luZGV4LCAsIGRyb3AgPSBGQUxTRV0sCiAgICAgICAgMiwKICAgICAgICB4X2NlbnRlciwKICAgICAgICAiLSIKICAgICAgKSwKICAgICAgMiwKICAgICAgeF9zY2FsZSwKICAgICAgIi8iCiAgICApCiAgICB4X2Fzc2Vzc21lbnQgPC0gc3dlZXAoCiAgICAgIHN3ZWVwKAogICAgICAgIGdlbm9bYXNzZXNzbWVudF9pbmRleCwgLCBkcm9wID0gRkFMU0VdLAogICAgICAgIDIsCiAgICAgICAgeF9jZW50ZXIsCiAgICAgICAgIi0iCiAgICAgICksCiAgICAgIDIsCiAgICAgIHhfc2NhbGUsCiAgICAgICIvIgogICAgKQoKICAgIHlfZml0IDwtCiAgICAgIChwaGVub3R5cGVbZml0X2luZGV4LCBzY2VuYXJpb19pbmRleF0gLSB5X2NlbnRlcikgLwogICAgICB5X3NjYWxlCiAgICB5X3ZhbGlkYXRpb24gPC0KICAgICAgKHBoZW5vdHlwZVt2YWxpZGF0aW9uX2luZGV4LCBzY2VuYXJpb19pbmRleF0gLSB5X2NlbnRlcikgLwogICAgICB5X3NjYWxlCgogICAgYnVuZGxlc1tbaW5uZXJfZm9sZF1dIDwtIGxpc3QoCiAgICAgIHhfZml0ID0geF9maXQsCiAgICAgIHhfdmFsaWRhdGlvbiA9IHhfdmFsaWRhdGlvbiwKICAgICAgeF9hc3Nlc3NtZW50ID0geF9hc3Nlc3NtZW50LAogICAgICB5X2ZpdCA9IHlfZml0LAogICAgICB5X3ZhbGlkYXRpb24gPSB5X3ZhbGlkYXRpb24sCiAgICAgIHlfYXNzZXNzbWVudCA9IHBoZW5vdHlwZVsKICAgICAgICBhc3Nlc3NtZW50X2luZGV4LAogICAgICAgIHNjZW5hcmlvX2luZGV4CiAgICAgIF0sCiAgICAgIHlfY2VudGVyID0geV9jZW50ZXIsCiAgICAgIHlfc2NhbGUgPSB5X3NjYWxlLAogICAgICB6ZXJvX3ZhcmlhbmNlX21hcmtlcnMgPSBzdW0oemVyb192YXJpYW5jZSkKICAgICkKICB9CgpidW5kbGVzCn0KYGBgCgojIyMgNy4zLiBOZXVyYWwgbmV0d29yayBmaXR0aW5nIGFuZCBpbm5lciBhc3Nlc3NtZW50CgpGb3IgZWFjaCBjYW5kaWRhdGUgYW5kIGlubmVyIGZvbGQsIHRoZSBjb2RlIGluaXRpYWxpemVzIGEgbmV3IG5ldHdvcmsgdXNpbmcKdGhlIGZpeGVkIGluaXRpYWxpemF0aW9uIHNlZWQuIEluIHRoZSBmb3J3YXJkIHBhc3MgdGhlIHN0YW5kYXJkaXplZCBtYXJrZXIKdmVjdG9yIHBhc3NlcyB0aHJvdWdoIHRoZSBsaW5lYXIgaGlkZGVuIGxheWVycyBhbmQgUmVMVSBhY3RpdmF0aW9ucywgZm9sbG93ZWQKYnkgYSBsaW5lYXIgb3V0cHV0LiBBZGFtIHVwZGF0ZXMgcGFyYW1ldGVycyB0aHJvdWdoIGF1dG9tYXRpYyBkaWZmZXJlbnRpYXRpb24Kb2YgdGhlIGZpdHRpbmcgbG9zcywgaW5jbHVkaW5nIHRoZSBhcHBsaWNhYmxlIEwxIGFuZCBMMiBwZW5hbHRpZXMuIEF0IGVhY2gKZXBvY2ggdGhlIHVucGVuYWxpemVkIHZhbGlkYXRpb24gTVNFIGlzIGV2YWx1YXRlZCB3aXRob3V0IGdyYWRpZW50cy4gVGhlCndlaWdodHMgYW5kIGJpYXNlcyBhcmUgY29waWVkIHdoZW5ldmVyIHRoaXMgTVNFIGltcHJvdmVzIGJ5IG1vcmUgdGhhbiB0aGUKbWluaW11bSBpbmNyZW1lbnQ7IG90aGVyd2lzZSB0aGUgcGF0aWVuY2UgY291bnRlciBpbmNyZWFzZXMuIEFmdGVyIHN0b3BwaW5nLAp0aGUgc2F2ZWQgcGFyYW1ldGVycyBhcmUgcmVzdG9yZWQuIFRoZSBwcmVkaWN0aW9ucyBmb3IgdGhlIGlubmVyIGFzc2Vzc21lbnQKc3Vic2V0IGFyZSBtdWx0aXBsaWVkIGJ5IHRoZSBmaXR0aW5nLXJlc3BvbnNlIHNjYWxlIGFuZCBzaGlmdGVkIGJ5IGl0cyBtZWFuCmJlZm9yZSBSTVNFIGFuZCBQZWFyc29uIGFyZSBjYWxjdWxhdGVkLiBObyBvdXRlci1hc3Nlc3NtZW50IG91dGNvbWUgZW50ZXJzCnRoZXNlIG9wZXJhdGlvbnMuCgpgYGB7ciBpbnRlcm5hbC1maXQsIGV2YWw9RkFMU0V9CnNpbV9pbm5lciA8LSBmdW5jdGlvbihpbnB1dCwgdGFzaywgY2FuZGlkYXRlLCBidW5kbGUsIGlubmVyX2ZvbGQsIHNlZWQsIGRldmljZSkgewoKICBnZW5vIDwtIGlucHV0JGdlbm87IGlkcyA8LSBpbnB1dCRpZHM7IHBoZW5vdHlwZSA8LSBpbnB1dCRwaGVub3R5cGU7IGN2IDwtIGlucHV0JGN2CiAgc2NlbmFyaW9fbmFtZXMgPC0gaW5wdXQkZ3JvdXBzCiAgU0VFRF9HTE9CQUwgPC0gaWYoaW5wdXQkZGF0YXNldD09InNpbXVsYXRlZCIpIDIwMjYwODIxTCBlbHNlIDIwMjYxMTA1TAogIE1BWF9FUE9DSFMgPC0gMjAwMEw7IFBBVElFTkNFIDwtIDI1TDsgTUlOX0RFTFRBIDwtIDFlLTY7IEVBUkxZX1ZBTElEQVRJT05fRlJBQ1RJT04gPC0gMC4xNQogICMgT3JpZ2luYWwgd29ya2VycyB1c2VkIGZ1dHVyZSguLi4sIHNlZWQ9VFJVRSk7IGV4cGxpY2l0IFJORyBraW5kIHByZXZlbnRzCiAgIyBhIHNlcmlhbCBjYWxsZXIgc2lsZW50bHkgdXNpbmcgTWVyc2VubmUtVHdpc3RlciBmb3IgdGhlIHNhbWUgaW50ZWdlciBzZWVkLgogIFJOR2tpbmQoIkwnRWN1eWVyLUNNUkciLCBub3JtYWwua2luZD0iSW52ZXJzaW9uIiwgc2FtcGxlLmtpbmQ9IlJlamVjdGlvbiIpCiAgQU5OX0RFVklDRV9MQUJFTCA8LSBkZXZpY2U7IEFOTl9ERVZJQ0UgPC0gdG9yY2g6OnRvcmNoX2RldmljZShkZXZpY2UpCgpmaXRfc2VlZCA8LSBhcy5pbnRlZ2VyKHNlZWQpClRvcmNoR2Vub21pY01MUCA8LSBtYWtlX3NpbV9tb2R1bGUoKQogICAgICBzZXQuc2VlZChhcy5pbnRlZ2VyKGZpdF9zZWVkKSkKICAgICAgdG9yY2g6OnRvcmNoX21hbnVhbF9zZWVkKGFzLmludGVnZXIoZml0X3NlZWQpKQoKICAgICAgeF9maXRfdGVuc29yIDwtIHRvcmNoOjp0b3JjaF90ZW5zb3IoCiAgICAgICAgYnVuZGxlJHhfZml0LAogICAgICAgIGR0eXBlID0gdG9yY2g6OnRvcmNoX2Zsb2F0KCkKICAgICAgKSR0byhkZXZpY2UgPSBBTk5fREVWSUNFKQogICAgICB5X2ZpdF90ZW5zb3IgPC0gdG9yY2g6OnRvcmNoX3RlbnNvcigKICAgICAgICBtYXRyaXgoYnVuZGxlJHlfZml0LCBuY29sID0gMSksCiAgICAgICAgZHR5cGUgPSB0b3JjaDo6dG9yY2hfZmxvYXQoKQogICAgICApJHRvKGRldmljZSA9IEFOTl9ERVZJQ0UpCiAgICAgIHhfdmFsaWRhdGlvbl90ZW5zb3IgPC0gdG9yY2g6OnRvcmNoX3RlbnNvcigKICAgICAgICBidW5kbGUkeF92YWxpZGF0aW9uLAogICAgICAgIGR0eXBlID0gdG9yY2g6OnRvcmNoX2Zsb2F0KCkKICAgICAgKSR0byhkZXZpY2UgPSBBTk5fREVWSUNFKQogICAgICB5X3ZhbGlkYXRpb25fdGVuc29yIDwtIHRvcmNoOjp0b3JjaF90ZW5zb3IoCiAgICAgICAgbWF0cml4KGJ1bmRsZSR5X3ZhbGlkYXRpb24sIG5jb2wgPSAxKSwKICAgICAgICBkdHlwZSA9IHRvcmNoOjp0b3JjaF9mbG9hdCgpCiAgICAgICkkdG8oZGV2aWNlID0gQU5OX0RFVklDRSkKICAgICAgeF9hc3Nlc3NtZW50X3RlbnNvciA8LSB0b3JjaDo6dG9yY2hfdGVuc29yKAogICAgICAgIGJ1bmRsZSR4X2Fzc2Vzc21lbnQsCiAgICAgICAgZHR5cGUgPSB0b3JjaDo6dG9yY2hfZmxvYXQoKQogICAgICApJHRvKGRldmljZSA9IEFOTl9ERVZJQ0UpCgogICAgICAjIEluaXRpYWxpemUgdGhlIG5ldHdvcmsgYW5ldyBmb3IgZWFjaCBjYW5kaWRhdGUgYW5kIGlubmVyIGZvbGQuCiAgICAgIG1vZGVsIDwtIFRvcmNoR2Vub21pY01MUCgKICAgICAgICBuY29sKGJ1bmRsZSR4X2ZpdCksCiAgICAgICAgQVJDSElURUNUVVJFU1tbY2FuZGlkYXRlJEFyY2hpdGVjdHVyZV1dCiAgICAgICkkdG8oZGV2aWNlID0gQU5OX0RFVklDRSkKCiAgICAgICMgQXZvaWQgaW1wbGljaXQgd2VpZ2h0IGRlY2F5OiBMMSBhbmQgTDIgYXJlIGFkZGVkIGV4cGxpY2l0bHkuCiAgICAgIG9wdGltaXplciA8LSB0b3JjaDo6b3B0aW1fYWRhbSgKICAgICAgICBwYXJhbXMgPSBtb2RlbCRwYXJhbWV0ZXJzLAogICAgICAgIGxyID0gY2FuZGlkYXRlJExlYXJuaW5nX3JhdGUsCiAgICAgICAgd2VpZ2h0X2RlY2F5ID0gMAogICAgICApCgogICAgICBiZXN0X3ZhbGlkYXRpb25fbG9zcyA8LSBJbmYKICAgICAgY2hlY2twb2ludF9lcG9jaCA8LSAxTAogICAgICBzdGF0ZSA8LSBtb2RlbCRzdGF0ZV9kaWN0KCkKICAgICAgY2hlY2twb2ludF9zdGF0ZSA8LSBzdGF0ZQogICAgICBmb3IgKHN0YXRlX25hbWUgaW4gbmFtZXMoc3RhdGUpKSB7CiAgICAgICAgY2hlY2twb2ludF9zdGF0ZVtbc3RhdGVfbmFtZV1dIDwtCiAgICAgICAgICBzdGF0ZVtbc3RhdGVfbmFtZV1dJGRldGFjaCgpJGNsb25lKCkKICAgICAgfQogICAgICBzdGFsZV9lcG9jaHMgPC0gMEwKICAgICAgbGFzdF9lcG9jaCA8LSAwTAogICAgICBzdG9wcGVkX2J5X3BhdGllbmNlIDwtIEZBTFNFCgogICAgICBpZiAoQU5OX0RFVklDRV9MQUJFTCA9PSAiY3VkYSIpIHsKICAgICAgICB0b3JjaDo6Y3VkYV9zeW5jaHJvbml6ZSgpCiAgICAgIH0KICAgICAgZml0X3N0YXJ0IDwtIHByb2MudGltZSgpW1siZWxhcHNlZCJdXQoKICAgICAgIyBPcHRpbWl6ZSB1bnRpbCBlYXJseSBzdG9wcGluZyBvciB0aGUgMiwwMDAtZXBvY2ggdXBwZXIgbGltaXQuCiAgICAgIGZvciAoZXBvY2ggaW4gc2VxX2xlbihNQVhfRVBPQ0hTKSkgewogICAgICAgIGxhc3RfZXBvY2ggPC0gZXBvY2gKICAgICAgICBtb2RlbCR0cmFpbigpCiAgICAgICAgb3B0aW1pemVyJHplcm9fZ3JhZCgpCgogICAgICAgIHByZWRpY3Rpb24gPC0gbW9kZWwoeF9maXRfdGVuc29yKQogICAgICAgIHBlbmFsdHlfbDEgPC0gcHJlZGljdGlvbiRzdW0oKSAqIDAKICAgICAgICBwZW5hbHR5X2wyIDwtIHByZWRpY3Rpb24kc3VtKCkgKiAwCgogICAgICAgIGZvciAobGF5ZXJfaW5kZXggaW4gc2VxX2xlbihsZW5ndGgobW9kZWwkbGluZWFycykpKSB7CiAgICAgICAgICB3ZWlnaHQgPC0gbW9kZWwkbGluZWFyc1tbbGF5ZXJfaW5kZXhdXSR3ZWlnaHQKICAgICAgICAgIHBlbmFsdHlfbDEgPC0gcGVuYWx0eV9sMSArIHdlaWdodCRhYnMoKSRzdW0oKQogICAgICAgICAgcGVuYWx0eV9sMiA8LSBwZW5hbHR5X2wyICsgd2VpZ2h0JHBvdygyKSRzdW0oKQogICAgICAgIH0KICAgICAgICB3ZWlnaHQgPC0gbW9kZWwkb3V0cHV0JHdlaWdodAogICAgICAgIHBlbmFsdHlfbDEgPC0gcGVuYWx0eV9sMSArIHdlaWdodCRhYnMoKSRzdW0oKQogICAgICAgIHBlbmFsdHlfbDIgPC0gcGVuYWx0eV9sMiArIHdlaWdodCRwb3coMikkc3VtKCkKCiAgICAgICAgIyBPcHRpbWl6ZSBwcmVkaWN0aW9uIE1TRSBwbHVzIHRoZSBjYW5kaWRhdGUgd2VpZ2h0IHBlbmFsdGllcy4KICAgICAgICBsb3NzIDwtCiAgICAgICAgICB0b3JjaDo6bm5mX21zZV9sb3NzKAogICAgICAgICAgICBwcmVkaWN0aW9uLAogICAgICAgICAgICB5X2ZpdF90ZW5zb3IKICAgICAgICAgICkgKwogICAgICAgICAgY2FuZGlkYXRlJEwxICogcGVuYWx0eV9sMSArCiAgICAgICAgICAoY2FuZGlkYXRlJEwyIC8gMikgKiBwZW5hbHR5X2wyCgogICAgICAgIGxvc3MkYmFja3dhcmQoKQogICAgICAgIG9wdGltaXplciRzdGVwKCkKCiAgICAgICAgbW9kZWwkZXZhbCgpCiAgICAgICAgdmFsaWRhdGlvbl9sb3NzIDwtIHRvcmNoOjp3aXRoX25vX2dyYWQoewogICAgICAgICAgdG9yY2g6Om5uZl9tc2VfbG9zcygKICAgICAgICAgICAgbW9kZWwoeF92YWxpZGF0aW9uX3RlbnNvciksCiAgICAgICAgICAgIHlfdmFsaWRhdGlvbl90ZW5zb3IKICAgICAgICAgICkKICAgICAgICB9KQogICAgICAgIHZhbGlkYXRpb25fdmFsdWUgPC0gYXMubnVtZXJpYygKICAgICAgICAgIHZhbGlkYXRpb25fbG9zcyR0bygKICAgICAgICAgICAgZGV2aWNlID0gdG9yY2g6OnRvcmNoX2RldmljZSgiY3B1IikKICAgICAgICAgICkKICAgICAgICApCgogICAgICAgICMgVXBkYXRlIHRoZSBjaGVja3BvaW50IG9ubHkgd2hlbiB2YWxpZGF0aW9uIGltcHJvdmVzIGVub3VnaC4KICAgICAgICBpbXByb3ZlZCA8LQogICAgICAgICAgdmFsaWRhdGlvbl92YWx1ZSA8CiAgICAgICAgICBiZXN0X3ZhbGlkYXRpb25fbG9zcyAtIE1JTl9ERUxUQQoKICAgICAgICBpZiAoaW1wcm92ZWQpIHsKICAgICAgICAgIGJlc3RfdmFsaWRhdGlvbl9sb3NzIDwtIHZhbGlkYXRpb25fdmFsdWUKICAgICAgICAgIGNoZWNrcG9pbnRfZXBvY2ggPC0gZXBvY2gKICAgICAgICAgIHN0YXRlIDwtIG1vZGVsJHN0YXRlX2RpY3QoKQogICAgICAgICAgY2hlY2twb2ludF9zdGF0ZSA8LSBzdGF0ZQogICAgICAgICAgZm9yIChzdGF0ZV9uYW1lIGluIG5hbWVzKHN0YXRlKSkgewogICAgICAgICAgICBjaGVja3BvaW50X3N0YXRlW1tzdGF0ZV9uYW1lXV0gPC0KICAgICAgICAgICAgICBzdGF0ZVtbc3RhdGVfbmFtZV1dJGRldGFjaCgpJGNsb25lKCkKICAgICAgICAgIH0KICAgICAgICAgIHN0YWxlX2Vwb2NocyA8LSAwTAogICAgICAgIH0gZWxzZSB7CiAgICAgICAgICBzdGFsZV9lcG9jaHMgPC0gc3RhbGVfZXBvY2hzICsgMUwKICAgICAgICB9CgogICAgICAgIGlmIChzdGFsZV9lcG9jaHMgPj0gUEFUSUVOQ0UpIHsKICAgICAgICAgIHN0b3BwZWRfYnlfcGF0aWVuY2UgPC0gVFJVRQogICAgICAgICAgYnJlYWsKICAgICAgICB9CiAgICAgIH0KCiAgICAgIGlmIChBTk5fREVWSUNFX0xBQkVMID09ICJjdWRhIikgewogICAgICAgIHRvcmNoOjpjdWRhX3N5bmNocm9uaXplKCkKICAgICAgfQogICAgICBmaXRfc2Vjb25kcyA8LQogICAgICAgIHByb2MudGltZSgpW1siZWxhcHNlZCJdXSAtIGZpdF9zdGFydAoKICAgICAgIyBSZXN0b3JlIHRoZSBlYXJseS1zdG9wcGluZyBjaGVja3BvaW50IGJlZm9yZSBoZWxkLW91dCBldmFsdWF0aW9uLgogICAgICBtb2RlbCRsb2FkX3N0YXRlX2RpY3QoY2hlY2twb2ludF9zdGF0ZSkKICAgICAgbW9kZWwkZXZhbCgpCgogICAgICBwcmVkaWN0aW9uX3N0YXJ0IDwtIHByb2MudGltZSgpW1siZWxhcHNlZCJdXQogICAgICBwcmVkaWN0aW9uX3NjYWxlZCA8LSB0b3JjaDo6d2l0aF9ub19ncmFkKHsKICAgICAgICBhcy5udW1lcmljKAogICAgICAgICAgbW9kZWwoeF9hc3Nlc3NtZW50X3RlbnNvcikkdG8oCiAgICAgICAgICAgIGRldmljZSA9IHRvcmNoOjp0b3JjaF9kZXZpY2UoImNwdSIpCiAgICAgICAgICApCiAgICAgICAgKQogICAgICB9KQogICAgICBwcmVkaWN0aW9uX3NlY29uZHMgPC0KICAgICAgICBwcm9jLnRpbWUoKVtbImVsYXBzZWQiXV0gLSBwcmVkaWN0aW9uX3N0YXJ0CgogICAgICBwcmVkaWN0aW9uX2Fzc2Vzc21lbnQgPC0KICAgICAgICBwcmVkaWN0aW9uX3NjYWxlZCAqIGJ1bmRsZSR5X3NjYWxlICsKICAgICAgICBidW5kbGUkeV9jZW50ZXIKICAgICAgb2JzZXJ2ZWRfYXNzZXNzbWVudCA8LSBidW5kbGUkeV9hc3Nlc3NtZW50CgpsaXN0KFJNU0U9c3FydChtZWFuKChwcmVkaWN0aW9uX2Fzc2Vzc21lbnQtb2JzZXJ2ZWRfYXNzZXNzbWVudCleMikpLApQZWFyc29uPWNvcihwcmVkaWN0aW9uX2Fzc2Vzc21lbnQsb2JzZXJ2ZWRfYXNzZXNzbWVudCxtZXRob2Q9InBlYXJzb24iKSwKRWFybHlTdG9wX2Vwb2NoPWNoZWNrcG9pbnRfZXBvY2gsIExhc3RfZXBvY2g9bGFzdF9lcG9jaCwgU3RvcHBlZF9ieV9wYXRpZW5jZT1zdG9wcGVkX2J5X3BhdGllbmNlLApIaXRfZXBvY2hfY2VpbGluZz1sYXN0X2Vwb2NoPj1NQVhfRVBPQ0hTICYmICFzdG9wcGVkX2J5X3BhdGllbmNlLApQcmVkaWN0ZWQ9cHJlZGljdGlvbl9hc3Nlc3NtZW50LCBGaXRfc2Vjb25kcz1maXRfc2Vjb25kcywgUHJlZGljdGlvbl9zZWNvbmRzPXByZWRpY3Rpb25fc2Vjb25kcykKfQpgYGAKCiMjIyA3LjQuIFJlcGxheWluZyB0aGUgZml4ZWQgY2FuZGlkYXRlIHNjaGVkdWxlCgpUaGUgZm9sbG93aW5nIGlsbHVzdHJhdGl2ZSByZXBsYXkgaXMgYSBzZXJpYWwgdHJhdmVyc2FsIG9mIHRoZSBleGFjdCB1bmlxdWUKY2FuZGlkYXRlIHNjaGVkdWxlIGFuZCBmcm96ZW4gc2VlZHMuIFRoZSBjb21wbGV0ZWQgZXhwZXJpbWVudCB1c2VkIHR3byB3b3JrZXJzCmFuZCBjYW5kaWRhdGUgY2hlY2twb2ludHMuIFJlcGxheSBpcyBkZWxpYmVyYXRlbHkgZGlzYWJsZWQ7IGVuYWJsaW5nIGl0IHdvdWxkCnJlcGVhdCBhbGwgaW5uZXIgdHJhaW5pbmcgaW4gdGhpcyBkYXRhc2V0LCBub3QgaW1wcm92ZSB0aGUgYXJjaGl2ZWQgcmVzdWx0cy4KSWYgYW4gaW5kZXBlbmRlbnRseSBhdXRob3JpemVkIHJlcGxheSBpcyByZXF1aXJlZCwgaXRzIG91dHB1dHMgbXVzdCBiZSBrZXB0CnNlcGFyYXRlIGZyb20gdGhlIGRlZmluaXRpdmUgYXJjaGl2ZWQgcmVzdWx0cy4gVGhlIGV4YW1wbGUgc2F2ZXMgb25lIGNhbmRpZGF0ZQpyZWNvcmQgYXQgYSB0aW1lIHRvIGEgbmV3IGRpcmVjdG9yeTsgaXQgZG9lcyBub3Qgb3ZlcndyaXRlIGV4aXN0aW5nIHJlc3VsdHMuClRoaXMgcmVwbGF5IGlsbHVzdHJhdGVzIHRoZSBpbmRpdmlkdWFsIGlubmVyIGZpdHM7IGl0IGRvZXMgbm90IHJlY29uc3RydWN0CnRoZSBjb21wbGV0ZSBhcmNoaXZlZCBjb25zb2xpZGF0aW9uLCBjYW5kaWRhdGUgc3VtbWFyaWVzIG9yIGZpbmFsIHNlbGVjdGlvbgpmcm9tIHRoZSBuZXdseSB3cml0dGVuIHJlcGxheSByZWNvcmRzLiBTZWN0aW9ucyA44oCTMTEgdGhlcmVmb3JlIHJlYWQgYW5kCnJhbmsgdGhlIGNvbXBsZXRlZCB1bmlmaWVkIGFyY2hpdmUgcmF0aGVyIHRoYW4gY29uc3VtZSB0aGUgaW5kZXBlbmRlbnQKcmVwbGF5IGRpcmVjdG9yeS4KCmBgYHtyIHJlcGxheS1jYW5kaWRhdGVzLCBldmFsPUZBTFNFfQojIFJlcXVpcmVzIGV4cGxpY2l0IGF1dGhvcml6YXRpb24gb3V0c2lkZSByb3V0aW5lIHJlbmRlcmluZy4Kc3RvcCgiVHJhaW5pbmcgZGlzYWJsZWQ6IGRvIG5vdCByZW1vdmUgdGhpcyBndWFyZCB3aXRob3V0IGV4cGxpY2l0IGF1dGhvcml6YXRpb24uIikKcmVwbGF5X2RpciA8LSBmaWxlLnBhdGgob3V0cHV0X2RpciwgImluZGVwZW5kZW50X3JlcGxheSIpCnN0b3BpZm5vdCghZGlyLmV4aXN0cyhyZXBsYXlfZGlyKSkKZGlyLmNyZWF0ZShyZXBsYXlfZGlyLCByZWN1cnNpdmUgPSBUUlVFKQpmb3IgKHRpIGluIHNlcV9sZW4obnJvdyh0YXNrcykpKSB7CiAgcm93IDwtIHRhc2tzW3RpLCAsIGRyb3AgPSBGQUxTRV0KICB0YXNrIDwtIGRhdGEuZnJhbWUoU2NlbmFyaW8gPSByb3ckR3JvdXAsIFRyYWl0ID0gcm93JEdyb3VwLAogICAgICAgICAgICAgICAgICAgICBUcmFpdEluZGV4ID0gYXMuaW50ZWdlcihyb3ckR3JvdXBJbmRleCksCiAgICAgICAgICAgICAgICAgICAgIFJlcGV0aXRpb24gPSByb3ckUmVwZXRpdGlvbiwgT3V0ZXJGb2xkID0gcm93JEZvbGQsCiAgICAgICAgICAgICAgICAgICAgIFNwbGl0SUQgPSByb3ckU3BsaXRJRCwgVGFza0lEID0gcm93JFRhc2tJRCkKICBvdXRlciA8LSBjdiRvdXRlcl9zcGxpdHNbW3Rhc2skU3BsaXRJRF1dCiAgdGFza19pbnB1dCA8LSBpbnB1dAogIGFzc2Vzc21lbnRfaW5kZXggPC0gbWF0Y2gob3V0ZXIkYXNzZXNzbWVudF9pZHMsIGlkcykKICBzdG9waWZub3QoIWFueU5BKGFzc2Vzc21lbnRfaW5kZXgpKQogIHRhc2tfaW5wdXQkcGhlbm90eXBlW2Fzc2Vzc21lbnRfaW5kZXgsIHRhc2skVHJhaXRJbmRleF0gPC0gTkFfcmVhbF8KICB0YXNrX3NlZWRzIDwtIHNlZWRzW3NlZWRzJFRhc2tJRCA9PSByb3ckVGFza0lELCAsIGRyb3AgPSBGQUxTRV0KICBmb3IgKGsgaW4gMTo0KSB7CiAgICBzcGxpdCA8LSBjdiRpbm5lcl9zcGxpdHNbW3Rhc2skU3BsaXRJRF1dW1twYXN0ZTAoIkkiLCBrKV1dCiAgICBwIDwtIHBhcnRzW1twYXN0ZShkYXRhc2V0LCByb3ckVGFza0lELCBrLCBzZXAgPSAiX18iKV1dCiAgICB2YWxpZGF0aW9uX3NlZWQgPC0gdW5pcXVlKHRhc2tfc2VlZHMkVmFsaWRhdGlvbl9zZWVkW3Rhc2tfc2VlZHMkSW5uZXJGb2xkID09IGtdKQogICAgc3RvcGlmbm90KGxlbmd0aCh2YWxpZGF0aW9uX3NlZWQpID09IDFMKQogICAgc2V0LnNlZWQoYXMuaW50ZWdlcih2YWxpZGF0aW9uX3NlZWQpKQogICAgZWFybHkgPC0gc29ydChzYW1wbGUoc3BsaXQkYW5hbHlzaXNfaWRzLCByb3VuZChsZW5ndGgoc3BsaXQkYW5hbHlzaXNfaWRzKSAqIDAuMTUpKSkKICAgIGZpdCA8LSBzb3J0KHNldGRpZmYoc3BsaXQkYW5hbHlzaXNfaWRzLCBlYXJseSkpCiAgICBzdG9waWZub3QoaWRlbnRpY2FsKGZpdCwgcCRGaXQpLCBpZGVudGljYWwoZWFybHksIHAkRWFybHkpLAogICAgICAgICAgICAgIGlkZW50aWNhbChzcGxpdCRhc3Nlc3NtZW50X2lkcywgcCRBc3Nlc3NtZW50KSkKICB9CiAgYnVuZGxlcyA8LSBzaW1fYnVuZGxlcyh0YXNrX2lucHV0LCB0YXNrLCAiY3VkYSIpCiAgdGFza19ncmlkIDwtIGNhbmRpZGF0ZV9ncmlkW2NhbmRpZGF0ZV9ncmlkJFRhc2tJRCA9PSByb3ckVGFza0lELCAsIGRyb3AgPSBGQUxTRV0KICB0YXNrX2RpciA8LSBmaWxlLnBhdGgocmVwbGF5X2Rpciwgcm93JFRhc2tJRCkKICBkaXIuY3JlYXRlKHRhc2tfZGlyKQogIGZvciAoaiBpbiBzZXFfbGVuKG5yb3codGFza19ncmlkKSkpIHsKICAgIGNhbmRpZGF0ZSA8LSB0YXNrX2dyaWRbaiwgLCBkcm9wID0gRkFMU0VdCiAgICBjYW5kaWRhdGVfc2VlZHMgPC0gdGFza19zZWVkc1t0YXNrX3NlZWRzJE1vZGVsID09IGNhbmRpZGF0ZSRNb2RlbCwgLCBkcm9wID0gRkFMU0VdCiAgICBjYW5kaWRhdGVfc2VlZHMgPC0gY2FuZGlkYXRlX3NlZWRzW29yZGVyKGNhbmRpZGF0ZV9zZWVkcyRJbm5lckZvbGQpLCAsIGRyb3AgPSBGQUxTRV0KICAgIHN0b3BpZm5vdChpZGVudGljYWwoYXMuaW50ZWdlcihjYW5kaWRhdGVfc2VlZHMkSW5uZXJGb2xkKSwgMTo0KSkKICAgIHJlY29yZHMgPC0gdmVjdG9yKCJsaXN0IiwgNEwpCiAgICBmb3IgKGsgaW4gMTo0KSB7CiAgICAgIHogPC0gc2ltX2lubmVyKHRhc2tfaW5wdXQsIHRhc2ssIGNhbmRpZGF0ZSwgYnVuZGxlc1tba11dLCBrLAogICAgICAgICAgICAgICAgICAgICAgIGNhbmRpZGF0ZV9zZWVkcyRJbml0aWFsaXphdGlvbl9zZWVkW2tdLCAiY3VkYSIpCiAgICAgIHJlY29yZHNbW2tdXSA8LSBjYmluZChjYW5kaWRhdGUsIElubmVyRm9sZCA9IGssCiAgICAgICAgICAgICAgICAgICAgICAgICAgICBWYWxpZGF0aW9uX3NlZWQgPSBjYW5kaWRhdGVfc2VlZHMkVmFsaWRhdGlvbl9zZWVkW2tdLAogICAgICAgICAgICAgICAgICAgICAgICAgICAgSW5pdGlhbGl6YXRpb25fc2VlZCA9IGNhbmRpZGF0ZV9zZWVkcyRJbml0aWFsaXphdGlvbl9zZWVkW2tdLAogICAgICAgICAgICAgICAgICAgICAgICAgICAgUk1TRSA9IHokUk1TRSwgUGVhcnNvbiA9IHokUGVhcnNvbiwKICAgICAgICAgICAgICAgICAgICAgICAgICAgIEVhcmx5U3RvcF9lcG9jaCA9IHokRWFybHlTdG9wX2Vwb2NoLCBMYXN0X2Vwb2NoID0geiRMYXN0X2Vwb2NoLAogICAgICAgICAgICAgICAgICAgICAgICAgICAgU3RvcHBlZF9ieV9wYXRpZW5jZSA9IHokU3RvcHBlZF9ieV9wYXRpZW5jZSwKICAgICAgICAgICAgICAgICAgICAgICAgICAgIEhpdF9lcG9jaF9jZWlsaW5nID0geiRIaXRfZXBvY2hfY2VpbGluZykKICAgIH0KICAgIHNhdmVSRFMoZG8uY2FsbChyYmluZCwgcmVjb3JkcyksIGZpbGUucGF0aCh0YXNrX2RpciwgcGFzdGUwKGNhbmRpZGF0ZSRDb25maWdJRCwgIi5yZHMiKSkpCiAgfQogIHJtKGJ1bmRsZXMpCn0KYGBgCgojIyA4LiBIeXBlcnBhcmFtZXRlciBzZWxlY3Rpb24KCiMjIyA4LjEuIFJlc3RvcmUgY29tcGxldGVkIGludGVybmFsIGV2YWx1YXRpb25zCgpUaGUgZGVmaW5pdGl2ZSByZXN1bHRzIGFyZSByZXN0b3JlZCB3aXRob3V0IGluaXRpYWxpemluZyB0b3JjaC4gQSBjYW5kaWRhdGUKbXVzdCBjb250YWluIGV4YWN0bHkgZm91ciBpbm5lciBhc3Nlc3NtZW50IGV2YWx1YXRpb25zLiBGb3Igc2ltdWxhdGVkIGRhdGEsCm1lYW4gUGVhcnNvbiBpcyB1bmRlZmluZWQgaWYgYW55IGlubmVyIGNvcnJlbGF0aW9uIGlzIHVuZGVmaW5lZDsgZm9yIHJlYWwgZGF0YSwKdGhlIGF2ZXJhZ2UgdXNlcyB0aGUgYXZhaWxhYmxlIGNvcnJlbGF0aW9ucyBhbmQgaXMgdW5kZWZpbmVkIGlmIG5vbmUgaXMgYXZhaWxhYmxlLgpUaGUgUk1TRSBhdmVyYWdlIGFsd2F5cyB1c2VzIGFsbCBmb3VyIGZvbGRzLgoKYGBge3IgcmVzdG9yZS1mb2xkLXJlc3VsdHN9CmZvbGRfcmVzdWx0cyA8LSByZWFkLmNzdihmaWxlLnBhdGgodW5pZmllZF9kaXIsICJmb2xkX3Jlc3VsdHMuY3N2IiksCiAgICAgICAgICAgICAgICAgICAgICAgICBjb2xDbGFzc2VzID0gYyhBcmNoaXRlY3R1cmUgPSAiY2hhcmFjdGVyIiksCiAgICAgICAgICAgICAgICAgICAgICAgICBuYS5zdHJpbmdzID0gYygiTkEiLCAiTmFOIiwgIiIpKQpmb2xkX3Jlc3VsdHMgPC0gZm9sZF9yZXN1bHRzW2ZvbGRfcmVzdWx0cyREYXRhc2V0ID09IGRhdGFzZXQsICwgZHJvcCA9IEZBTFNFXQojIFRoZSBvbGQgY29uZGl0aW9uYWwtc2VhcmNoIHNlcXVlbmNlIGlzIGFyY2hpdmFsIHByb3ZlbmFuY2UsIG5vdCBhIHR1bmluZyBjcml0ZXJpb24uCmZvbGRfcmVzdWx0cyA8LSBmb2xkX3Jlc3VsdHNbLCBzZXRkaWZmKG5hbWVzKGZvbGRfcmVzdWx0cyksICJUMFNlcXVlbmNlIiksIGRyb3AgPSBGQUxTRV0KZm9sZF9rZXkgPC0gcGFzdGUoZm9sZF9yZXN1bHRzJFRhc2tJRCwgZm9sZF9yZXN1bHRzJENvbmZpZ0lELCBzZXAgPSAifCIpCmNhbmRpZGF0ZV9rZXkgPC0gcGFzdGUoY2FuZGlkYXRlX3N1bW1hcnkkVGFza0lELCBjYW5kaWRhdGVfc3VtbWFyeSRDb25maWdJRCwgc2VwID0gInwiKQpzdG9waWZub3QobnJvdyhmb2xkX3Jlc3VsdHMpID09IDRMICogbnJvdyhjYW5kaWRhdGVfc3VtbWFyeSksCiAgICAgICAgICAhYW55RHVwbGljYXRlZChmb2xkX3Jlc3VsdHNbLCBjKCJUYXNrSUQiLCAiQ29uZmlnSUQiLCAiSW5uZXJGb2xkIildKSwKICAgICAgICAgIGFsbCh0YWJsZShmb2xkX2tleSkgPT0gNEwpLCBzZXRlcXVhbChmb2xkX2tleSwgY2FuZGlkYXRlX2tleSksCiAgICAgICAgICBhbGwoZm9sZF9yZXN1bHRzJElubmVyRm9sZCAlaW4lIDE6NCksIGFsbChpcy5maW5pdGUoZm9sZF9yZXN1bHRzJFJNU0UpKSkKYGBgCgojIyMgOC4yLiBSYW5raW5nIHRoZSBjb25maWd1cmF0aW9ucwoKRm9yIGV2ZXJ5IHRhc2sgYW5kIHZhcmlhbnQsIHRoZSBzZWxlY3RlZCBjYW5kaWRhdGUgbWluaW1pemVzIG1lYW4gaW5uZXIKYXNzZXNzbWVudCBSTVNFLiBUaWVzIGFyZSByZXNvbHZlZCBieSBoaWdoZXIgbWVhbiBpbm5lciBQZWFyc29uICh1bmRlZmluZWQKdmFsdWVzIHJhbmsgbGFzdCksIGZld2VyIHRyYWluYWJsZSBwYXJhbWV0ZXJzLCBzbWFsbGVyIHN1bSBvZiBwZW5hbHRpZXMsCnNtYWxsZXIgbGVhcm5pbmcgcmF0ZSBhbmQgdGhlIGZpeGVkIHVuaXZlcnNhbCBjYW5kaWRhdGUgaWRlbnRpZmllci4gUmFua2luZwp1c2VzIHRoZSBzdG9yZWQgbWVhbnMsIG5vdCBtZWFucyByb3VuZGVkIGZvciBkaXNwbGF5LiBUaGUgZnJvemVuIHNlbGVjdGlvbgp3YXMgcGVyZm9ybWVkIG9uIHRoZSBvcmlnaW5hbCBkZWNpbWFsIHJlcHJlc2VudGF0aW9uczsgdGhpcyBSIGNhbGN1bGF0aW9uCmNoZWNrcyB0aGF0IHRoZSBudW1lcmljIHJhbmtpbmcgcmVwcm9kdWNlcyB0aGUgc2FtZSBjb25maWd1cmF0aW9ucy4KCmBgYHtyIHJhbmstY29uZmlndXJhdGlvbnN9CnBlYXJzb25fcmFuayA8LSBjYW5kaWRhdGVfc3VtbWFyeSRNZWFuX1BlYXJzb24KcGVhcnNvbl9yYW5rWyFpcy5maW5pdGUocGVhcnNvbl9yYW5rKV0gPC0gLUluZgpyYW5rX29yZGVyIDwtIG9yZGVyKGNhbmRpZGF0ZV9zdW1tYXJ5JFRhc2tJRCwgbWF0Y2goY2FuZGlkYXRlX3N1bW1hcnkkTW9kZWwsIG1vZGVscyksCiAgICAgICAgICAgICAgICAgICAgY2FuZGlkYXRlX3N1bW1hcnkkTWVhbl9STVNFLCAtcGVhcnNvbl9yYW5rLAogICAgICAgICAgICAgICAgICAgIGNhbmRpZGF0ZV9zdW1tYXJ5JFBhcmFtZXRlcnMsIGNhbmRpZGF0ZV9zdW1tYXJ5JFBlbmFsdHksCiAgICAgICAgICAgICAgICAgICAgY2FuZGlkYXRlX3N1bW1hcnkkTGVhcm5pbmdfcmF0ZSwgY2FuZGlkYXRlX3N1bW1hcnkkVGllQnJlYWtJRCkKcmFua2VkIDwtIGNhbmRpZGF0ZV9zdW1tYXJ5W3Jhbmtfb3JkZXIsICwgZHJvcCA9IEZBTFNFXQpyYW5rZWQgPC0gcmFua2VkWyFkdXBsaWNhdGVkKHJhbmtlZFssIGMoIlRhc2tJRCIsICJNb2RlbCIpXSksICwgZHJvcCA9IEZBTFNFXQpzZWxlY3Rpb25fZmlsZSA8LSBmaWxlLnBhdGgodW5pZmllZF9kaXIsICJzZWxlY3RlZF9jb25maWd1cmF0aW9ucy5jc3YiKQpzZWxlY3Rpb25fc2hhMjU2IDwtIGRpZ2VzdDo6ZGlnZXN0KHNlbGVjdGlvbl9maWxlLCBhbGdvID0gInNoYTI1NiIsCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgZmlsZSA9IFRSVUUsIHNlcmlhbGl6ZSA9IEZBTFNFKQpzdG9waWZub3QoaWRlbnRpY2FsKHNlbGVjdGlvbl9zaGEyNTYsCiAgICAgICAgICAgICAgICAgICAgIjY3NTNkNWY4NTE0Mzc2N2EyOGRmMThlZDBkZDE5Y2QzNmEwOWEyZjEwZDMzNjU4YjI0ZmRkYTY4Y2RhNzg1N2EiKSkKc2VsZWN0ZWRfY29uZmlndXJhdGlvbnMgPC0gcmVhZC5jc3Yoc2VsZWN0aW9uX2ZpbGUsCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBjb2xDbGFzc2VzID0gYyhBcmNoaXRlY3R1cmUgPSAiY2hhcmFjdGVyIiksCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBuYS5zdHJpbmdzID0gYygiTkEiLCAiTmFOIiwgIiIpKQpzZWxlY3RlZF9jb25maWd1cmF0aW9ucyA8LSBzZWxlY3RlZF9jb25maWd1cmF0aW9uc1tzZWxlY3RlZF9jb25maWd1cmF0aW9ucyREYXRhc2V0ID09IGRhdGFzZXQsICwgZHJvcCA9IEZBTFNFXQpzdG9waWZub3QobnJvdyhzZWxlY3RlZF9jb25maWd1cmF0aW9ucykgPT0gNjAwTCwKICAgICAgICAgICFhbnlEdXBsaWNhdGVkKHNlbGVjdGVkX2NvbmZpZ3VyYXRpb25zWywgYygiVGFza0lEIiwgIk1vZGVsIildKSwKICAgICAgICAgIHNldGVxdWFsKHBhc3RlKHJhbmtlZCRUYXNrSUQsIHJhbmtlZCRDb25maWdJRCksCiAgICAgICAgICAgICAgICAgICBwYXN0ZShzZWxlY3RlZF9jb25maWd1cmF0aW9ucyRUYXNrSUQsIHNlbGVjdGVkX2NvbmZpZ3VyYXRpb25zJENvbmZpZ0lEKSkpCnNlbGVjdGlvbl9wcmV2aWV3IDwtIGhlYWQoc2VsZWN0ZWRfY29uZmlndXJhdGlvbnNbLCBjKCJHcm91cCIsICJTcGxpdElEIiwgIk1vZGVsIiwgIkFyY2hpdGVjdHVyZSIsCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAiTGVhcm5pbmdfcmF0ZSIsICJMMSIsICJMMiIsICJNZWFuX1JNU0UiLCAiTWVhbl9QZWFyc29uIildKQojIEZvcm1hdCBhIGRpc3BsYXktb25seSBjb3B5OyByZXRhaW4gdGhlIGZ1bGwgbnVtZXJpYyB2YWx1ZXMgaW4gdGhlIHNlbGVjdGlvbi4KZm9yIChjb2x1bW4gaW4gYygiTGVhcm5pbmdfcmF0ZSIsICJMMSIsICJMMiIpKSB7CiAgc2VsZWN0aW9uX3ByZXZpZXdbW2NvbHVtbl1dIDwtIGZvcm1hdChzZWxlY3Rpb25fcHJldmlld1tbY29sdW1uXV0sCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIHNjaWVudGlmaWMgPSBGQUxTRSwgdHJpbSA9IFRSVUUsIGRpZ2l0cyA9IDE1KQp9CmtuaXRyOjprYWJsZShzZWxlY3Rpb25fcHJldmlldywgZGlnaXRzID0gNiwKICAgICAgICAgICAgIHJvdy5uYW1lcyA9IEZBTFNFLCBjYXB0aW9uID0gIkV4YW1wbGUgb2Ygc2VsZWN0ZWQgY29uZmlndXJhdGlvbnMiKQpgYGAKCiMjIDkuIFR1bmluZyByZXN1bHRzCgpUaGUgZm9sbG93aW5nIHN1bW1hcmllcyB1c2Ugb25seSBpbnRlcm5hbCB2YWxpZGF0aW9uLiBNZWFucyBvZiBSTVNFIGFyZQpwcmVzZW50ZWQgYnkgZ3JvdXAgYW5kIHZhcmlhbnQsIG5vdCBwb29sZWQgYWNyb3NzIGRpZmZlcmVudCByZXNwb25zZSBzY2FsZXMuClRoZSBzZWxlY3RlZCBjb25maWd1cmF0aW9ucyBjYW4gZGlmZmVyIGFtb25nIG91dGVyIHRhc2tzLgoKYGBge3Igc2VsZWN0ZWQtcGVyZm9ybWFuY2V9CnNlbGVjdGlvbl9zdW1tYXJ5IDwtIGFnZ3JlZ2F0ZShNZWFuX1JNU0UgfiBHcm91cCArIE1vZGVsLCBzZWxlY3RlZF9jb25maWd1cmF0aW9ucywgbWVhbikKc2VsZWN0aW9uX3N1bW1hcnkkTWVhbl9QZWFyc29uIDwtIHZhcHBseShzZXFfbGVuKG5yb3coc2VsZWN0aW9uX3N1bW1hcnkpKSwgZnVuY3Rpb24oaSkgewogIHggPC0gc2VsZWN0ZWRfY29uZmlndXJhdGlvbnMkTWVhbl9QZWFyc29uWwogICAgc2VsZWN0ZWRfY29uZmlndXJhdGlvbnMkR3JvdXAgPT0gc2VsZWN0aW9uX3N1bW1hcnkkR3JvdXBbaV0gJgogICAgc2VsZWN0ZWRfY29uZmlndXJhdGlvbnMkTW9kZWwgPT0gc2VsZWN0aW9uX3N1bW1hcnkkTW9kZWxbaV1dCiAgaWYgKGFueShpcy5maW5pdGUoeCkpKSBtZWFuKHhbaXMuZmluaXRlKHgpXSkgZWxzZSBOQV9yZWFsXwp9LCBudW1lcmljKDEpKQprbml0cjo6a2FibGUoc2VsZWN0aW9uX3N1bW1hcnksIGRpZ2l0cyA9IDUsIHJvdy5uYW1lcyA9IEZBTFNFLCBjYXB0aW9uID0gIk1lYW4gaW50ZXJuYWwgcGVyZm9ybWFuY2Ugb2Ygc2VsZWN0ZWQgY29uZmlndXJhdGlvbnMiKQpgYGAKCgpUaGUgY29tYmluZWQgTDErTDIgdmFyaWFudCBoYXMgdGhlIGxvd2VzdCBtZWFuIGludGVybmFsIFJNU0UgaW4gYWxsIHNpeCBzY2VuYXJpb3MuIFRoZSBsYXJnZXN0IGRlc2NyaXB0aXZlIGRpZmZlcmVuY2UgcmVsYXRpdmUgdG8gQU5OXzAgb2NjdXJzIGluIEMxICgyLjAzMTIyIHZlcnN1cyAxLjg5NDcxLCBhcHByb3hpbWF0ZWx5IDYuNzIlIGxvd2VyIGJhc2VkIG9uIHRoZSB0d28gbWVhbnMpOyBpbiBDMuKAk0M2IHRoZSBkaWZmZXJlbmNlcyBhcmUgbXVjaCBzbWFsbGVyLiBUaGVzZSBhdmVyYWdlcyBzdW1tYXJpemUgMjUgc2VsZWN0ZWQgY29uZmlndXJhdGlvbnMgcGVyIHNjZW5hcmlvIGFuZCB2YXJpYW50LCBub3QgaW5kZXBlbmRlbnQgcmVwbGljYXRlcyBvciBoZWxkLW91dCBwcmVkaWN0aXZlIHBlcmZvcm1hbmNlLgoKIyMjIDkuMS4gQ2FuZGlkYXRlIHBlcmZvcm1hbmNlCgpUaGUgYm94cGxvdHMgc2hvdyB0aGUgZGlzdHJpYnV0aW9uIG9mIG1lYW4gaW5uZXItYXNzZXNzbWVudCBSTVNFIG92ZXIgYWxsCmV2YWx1YXRlZCBjYW5kaWRhdGVzIHdpdGhpbiBlYWNoIGdyb3VwIGFuZCByZWd1bGFyaXphdGlvbiB2YXJpYW50LiBUaGUKbnVtYmVyIGFuZCBjb21wb3NpdGlvbiBvZiBjYW5kaWRhdGVzIGRpZmZlciBhbW9uZyB2YXJpYW50czsgdGhlIGRpc3RyaWJ1dGlvbnMKdGhlcmVmb3JlIGRlc2NyaWJlIHRoZSBpbnZlc3RpZ2F0ZWQgc2VhcmNoIHNwYWNlLCBub3QgYSBiYWxhbmNlZCBleHBlcmltZW50CmZvciBpc29sYXRpbmcgcmVndWxhcml6YXRpb24gZWZmZWN0cy4gRWFjaCBncm91cCByZXRhaW5zIGl0cyBvd24gcmVzcG9uc2UKc2NhbGUuIFRoZSBzZWxlY3RlZC1jYW5kaWRhdGUgbWVhbnMgaW4gdGhlIHByZWNlZGluZyB0YWJsZSBwcm92aWRlIGEgc2VwYXJhdGUKc3VtbWFyeSBvZiB0aGUgYmVzdCBpbnRlcm5hbCBjb25maWd1cmF0aW9ucy4KCmBgYHtyIGNhbmRpZGF0ZS1ybXNlLCBmaWcud2lkdGg9MTEsIGZpZy5oZWlnaHQ9N30KZ2dwbG90KGNhbmRpZGF0ZV9zdW1tYXJ5LCBhZXMoTW9kZWwsIE1lYW5fUk1TRSwgZmlsbCA9IE1vZGVsKSkgKwogIGdlb21fYm94cGxvdChvdXRsaWVyLnNpemUgPSAwLjM1KSArIGZhY2V0X3dyYXAofiBHcm91cCwgc2NhbGVzID0gImZyZWVfeSIpICsKICBsYWJzKHggPSBOVUxMLCB5ID0gIk1lYW4gaW5uZXIgYXNzZXNzbWVudCBSTVNFIiwgdGl0bGUgPSAiRXZhbHVhdGVkIGNvbmZpZ3VyYXRpb25zIikgKwogIHRoZW1lX2dkb2NzKCkgKyB0aGVtZShsZWdlbmQucG9zaXRpb24gPSAibm9uZSIsIGF4aXMudGV4dC54ID0gZWxlbWVudF90ZXh0KGFuZ2xlID0gMzAsIGhqdXN0ID0gMSkpCmBgYAoKIyMjIDkuMi4gU2VsZWN0ZWQgYXJjaGl0ZWN0dXJlcwoKVGhlIGJhcnMgY291bnQgc2VsZWN0aW9ucyBmb3IgZWFjaCBoaWRkZW4tbGF5ZXIgYXJjaGl0ZWN0dXJlLCBncm91cGVkIGJ5CnZhcmlhbnQgYW5kIGZhY2V0ZWQgYnkgZ3JvdXAuIFRoZSA2NC0zMiBhcmNoaXRlY3R1cmUgd2FzIHNlbGVjdGVkIDM2NCB0aW1lcyBhbW9uZyB0aGUgNjAwIHRhc2vigJN2YXJpYW50IHNlbGVjdGlvbnMuIFRoZSByZW1haW5pbmcgc2VsZWN0aW9ucyBzcGFuIGZpdmUgb3RoZXIgYXJjaGl0ZWN0dXJlczsgdGhlIHNtYWxsZXN0IHR3byBhcmNoaXRlY3R1cmVzIGFuZCA4LTQgd2VyZSBub3Qgc2VsZWN0ZWQuIFRoaXMgZnJlcXVlbmN5IGRlc2NyaWJlcyB0aGUgYWN0dWFsIGNhbmRpZGF0ZSBzY2hlZHVsZSBhbmQgZG9lcyBub3QgZXN0YWJsaXNoIGFuIGFyY2hpdGVjdHVyZSBlZmZlY3QgaW4gaXNvbGF0aW9uLgoKYGBge3Igc2VsZWN0ZWQtYXJjaGl0ZWN0dXJlLCBmaWcud2lkdGg9MTEsIGZpZy5oZWlnaHQ9N30KZ2dwbG90KHNlbGVjdGVkX2NvbmZpZ3VyYXRpb25zLCBhZXMoZmFjdG9yKEFyY2hpdGVjdHVyZSwgbGV2ZWxzID0gbmFtZXMoQVJDSElURUNUVVJFUykpLCBmaWxsID0gTW9kZWwpKSArCiAgZ2VvbV9iYXIocG9zaXRpb24gPSAiZG9kZ2UiKSArIGZhY2V0X3dyYXAofiBHcm91cCkgKwogIGxhYnMoeCA9ICJIaWRkZW4tbGF5ZXIgYXJjaGl0ZWN0dXJlIiwgeSA9ICJTZWxlY3RlZCBjb25maWd1cmF0aW9ucyIsIGZpbGwgPSAiTW9kZWwiKSArCiAgdGhlbWVfZ2RvY3MoKSArIHRoZW1lKGF4aXMudGV4dC54ID0gZWxlbWVudF90ZXh0KGFuZ2xlID0gNDUsIGhqdXN0ID0gMSkpCmBgYAoKIyMjIDkuMy4gU2VsZWN0ZWQgbGVhcm5pbmcgcmF0ZXMKClRoZSBiYXJzIGNvdW50IGxlYXJuaW5nLXJhdGUgc2VsZWN0aW9ucyBieSBncm91cCBhbmQgdmFyaWFudC4gVGhlIG1vc3QgZnJlcXVlbnQgc2VsZWN0ZWQgbGVhcm5pbmcgcmF0ZSBpcyAwLjAwMDA2MjUgKDE1NSBvZiA2MDAgc2VsZWN0aW9ucyksIGZvbGxvd2VkIGJ5IDAuMDAwMTI1ICgxNDEpLiBBbGwgc2l4IGludmVzdGlnYXRlZCBsZWFybmluZyByYXRlcyBvY2N1ciBpbiB0aGUgZmluYWwgc2VsZWN0aW9uLgpUaGUgZnJlcXVlbmNpZXMgYXJlIGNvbmRpdGlvbmFsIG9uIHRoZSBjYW5kaWRhdGUgc2V0cyBhbmQgdGhlaXIgaW5uZXIgUk1TRS4KCmBgYHtyIHNlbGVjdGVkLWxlYXJuaW5nLXJhdGUsIGZpZy53aWR0aD0xMSwgZmlnLmhlaWdodD03fQpnZ3Bsb3Qoc2VsZWN0ZWRfY29uZmlndXJhdGlvbnMsIGFlcyhmYWN0b3IoTGVhcm5pbmdfcmF0ZSksIGZpbGwgPSBNb2RlbCkpICsKICBnZW9tX2Jhcihwb3NpdGlvbiA9ICJkb2RnZSIpICsgZmFjZXRfd3JhcCh+IEdyb3VwKSArCiAgbGFicyh4ID0gIkxlYXJuaW5nIHJhdGUiLCB5ID0gIlNlbGVjdGVkIGNvbmZpZ3VyYXRpb25zIiwgZmlsbCA9ICJNb2RlbCIpICsKICB0aGVtZV9nZG9jcygpICsgdGhlbWUoYXhpcy50ZXh0LnggPSBlbGVtZW50X3RleHQoYW5nbGUgPSA0NSwgaGp1c3QgPSAxKSkKYGBgCgojIyMgOS40LiBTZWxlY3RlZCBMMSBwZW5hbHRpZXMKCk9ubHkgdmFyaWFudHMgd2l0aCBhIHBvc2l0aXZlIEwxIGNvZWZmaWNpZW50IGFyZSBzaG93bjsgZWFjaCBzZWxlY3RlZApjb25maWd1cmF0aW9uIGNvbnRyaWJ1dGVzIG9uZSBjb3VudC4gQW1vbmcgdGhlIDMwMCBzZWxlY3Rpb25zIHdpdGggYW4gYWN0aXZlIEwxIHBlbmFsdHksIDAuMDAxIGlzIHRoZSBtb3N0IGZyZXF1ZW50IGNvZWZmaWNpZW50ICg4MSBzZWxlY3Rpb25zKSwgZm9sbG93ZWQgYnkgMC4wMSAoNjcpLgpDb3VudHMgZGVzY3JpYmUgdGhlIHNlbGVjdGVkIHBlbmFsdHkgc3RyZW5ndGhzLCBub3QgbWFyZ2luYWwgZWZmZWN0cyBvZiBMMS4KCmBgYHtyIHNlbGVjdGVkLWwxLCBmaWcud2lkdGg9MTEsIGZpZy5oZWlnaHQ9N30KZ2dwbG90KHN1YnNldChzZWxlY3RlZF9jb25maWd1cmF0aW9ucywgTDEgPiAwKSwgYWVzKGZhY3RvcihMMSksIGZpbGwgPSBNb2RlbCkpICsKICBnZW9tX2Jhcihwb3NpdGlvbiA9ICJkb2RnZSIpICsgZmFjZXRfd3JhcCh+IEdyb3VwKSArCiAgbGFicyh4ID0gIkwxIGNvZWZmaWNpZW50IiwgeSA9ICJTZWxlY3RlZCBjb25maWd1cmF0aW9ucyIsIGZpbGwgPSAiTW9kZWwiKSArCiAgdGhlbWVfZ2RvY3MoKSArIHRoZW1lKGF4aXMudGV4dC54ID0gZWxlbWVudF90ZXh0KGFuZ2xlID0gNDUsIGhqdXN0ID0gMSkpCmBgYAoKIyMjIDkuNS4gU2VsZWN0ZWQgTDIgcGVuYWx0aWVzCgpPbmx5IHZhcmlhbnRzIHdpdGggYSBwb3NpdGl2ZSBMMiBjb2VmZmljaWVudCBhcmUgc2hvd24uIEFtb25nIHRoZSAzMDAgc2VsZWN0aW9ucyB3aXRoIGFuIGFjdGl2ZSBMMiBwZW5hbHR5LCAwLjAwMDAxIGlzIG1vc3QgZnJlcXVlbnQgKDc2IHNlbGVjdGlvbnMpLCBmb2xsb3dlZCBieSAwLjAxICg3MikuCkJlY2F1c2UgYXJjaGl0ZWN0dXJlLCBsZWFybmluZyByYXRlIGFuZCBwZW5hbHRpZXMgYXJlIGpvaW50bHkgc2VsZWN0ZWQsCnRoZXNlIGZyZXF1ZW5jaWVzIGRvIG5vdCBpc29sYXRlIHRoZSBlZmZlY3Qgb2YgTDIuCgpgYGB7ciBzZWxlY3RlZC1sMiwgZmlnLndpZHRoPTExLCBmaWcuaGVpZ2h0PTd9CmdncGxvdChzdWJzZXQoc2VsZWN0ZWRfY29uZmlndXJhdGlvbnMsIEwyID4gMCksIGFlcyhmYWN0b3IoTDIpLCBmaWxsID0gTW9kZWwpKSArCiAgZ2VvbV9iYXIocG9zaXRpb24gPSAiZG9kZ2UiKSArIGZhY2V0X3dyYXAofiBHcm91cCkgKwogIGxhYnMoeCA9ICJMMiBjb2VmZmljaWVudCIsIHkgPSAiU2VsZWN0ZWQgY29uZmlndXJhdGlvbnMiLCBmaWxsID0gIk1vZGVsIikgKwogIHRoZW1lX2dkb2NzKCkgKyB0aGVtZShheGlzLnRleHQueCA9IGVsZW1lbnRfdGV4dChhbmdsZSA9IDQ1LCBoanVzdCA9IDEpKQpgYGAKCiMjIDEwLiBUcmFpbmluZyBkaWFnbm9zdGljcwoKRWFybHktc3RvcHBpbmcgYmVoYXZpb3IgYW5kIHVuZGVmaW5lZCBjb3JyZWxhdGlvbnMgYXJlIHJlcG9ydGVkIHdpdGhvdXQKZXhjbHVkaW5nIGNhbmRpZGF0ZXMgb3IgcmVwZWF0aW5nIGZpdHMuIEFuIHVuZGVmaW5lZCBQZWFyc29uIGNvcnJlbGF0aW9uIGRvZXMKbm90IGludmFsaWRhdGUgYSBmaW5pdGUgUk1TRS4gVGhlIGVwb2NoIGNlaWxpbmcgcmVmZXJzIHRvIGlubmVyIHR1bmluZywgbm90CnRoZSBzZXBhcmF0ZSBmaW5hbCBlcG9jaCBzZWxlY3Rpb24uCgpgYGB7ciBpbm5lci1kaWFnbm9zdGljc30KZGlhZ25vc3RpY3MgPC0gYWdncmVnYXRlKGNiaW5kKEZpdHMgPSByZXAoMUwsIG5yb3coZm9sZF9yZXN1bHRzKSksCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgQ29uc3RhbnQgPSBhcy5pbnRlZ2VyKGZvbGRfcmVzdWx0cyRDb25zdGFudF9wcmVkaWN0aW9uKSwKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBVbmRlZmluZWRfUGVhcnNvbiA9IGFzLmludGVnZXIoIWlzLmZpbml0ZShmb2xkX3Jlc3VsdHMkUGVhcnNvbikpLAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIEVwb2NoX2NlaWxpbmcgPSBhcy5pbnRlZ2VyKGZvbGRfcmVzdWx0cyRIaXRfZXBvY2hfY2VpbGluZyksCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgUGF0aWVuY2UgPSBhcy5pbnRlZ2VyKGZvbGRfcmVzdWx0cyRTdG9wcGVkX2J5X3BhdGllbmNlKSkgfiBHcm91cCArIE1vZGVsLAogICAgICAgICAgICAgICAgICAgICAgICAgZm9sZF9yZXN1bHRzLCBzdW0pCmtuaXRyOjprYWJsZShkaWFnbm9zdGljcywgcm93Lm5hbWVzID0gRkFMU0UsIGNhcHRpb24gPSAiSW50ZXJuYWwgdHJhaW5pbmcgZGlhZ25vc3RpY3MiKQpgYGAKCk9mIHRoZSAyMTUsNDY0IHVuaXF1ZSBpbnRlcm5hbCBldmFsdWF0aW9ucywgMjEzLDU0OCAoOTkuMTElKSBlbmRlZCBieSBwYXRpZW5jZSBhbmQgMSw5MTYgKDAuODklKSByZWFjaGVkIHRoZSBlcG9jaCBjZWlsaW5nIHdpdGhvdXQgYSBwYXRpZW5jZSBzdG9wLiBUaGUgNTc1IGNvbnN0YW50IHByZWRpY3Rpb25zIGNvaW5jaWRlIHdpdGggNTc1IHVuZGVmaW5lZCBQZWFyc29uIGNvcnJlbGF0aW9ucyAoMC4yNyUgb2YgZXZhbHVhdGlvbnMpOyB0aGVzZSBvY2N1ciBpbiBMMS1jb250YWluaW5nIHZhcmlhbnRzLiBUaGUgZGlhZ25vc3RpY3MgZGVzY3JpYmUgYWxsIGV2YWx1YXRlZCBjYW5kaWRhdGVzLCBub3Qgb25seSB0aGUgc2VsZWN0ZWQgY29uZmlndXJhdGlvbnMuClRoZXNlIHNtYWxsIHByb3BvcnRpb25zIGRvIG5vdCBlc3RhYmxpc2ggdGhhdCBldmVyeSBmaXQgY29udmVyZ2VkIHRvIGEKZ2xvYmFsIG9wdGltdW0sIGJ1dCB0aGV5IGRvIG5vdCBtb3RpdmF0ZSByZXBlYXRpbmcgdGhlIGNvbXBsZXRlZCBzZWFyY2guCgpUaGUgbmV4dCBmaWd1cmUgc3VtbWFyaXplcyBlYWNoIHNlbGVjdGVkIGNhbmRpZGF0ZSBieSB0aGUgbWVkaWFuIGJlc3QKZWFybHktc3RvcHBpbmcgZXBvY2ggYWNyb3NzIGl0cyBmb3VyIGlubmVyIGZvbGRzLiBUaGUgbG9nYXJpdGhtaWMgc2NhbGUKaGVscHMgc2hvdyB0aGUgdmFyaWF0aW9uIGluIHRyYWluaW5nIGR1cmF0aW9uLiBBY3Jvc3MgdGhlIDYwMCBzZWxlY3RlZCBjb25maWd1cmF0aW9ucywgdGhlIHdpdGhpbi1jYW5kaWRhdGUgbWVkaWFuIGJlc3QgZXBvY2ggcmFuZ2VzIGZyb20gMSB0byAxLDEyOC4gQzEgaGFzIHRoZSBsYXJnZXN0IG1lZGlhbiBhY3Jvc3MgaXRzIDEwMCBzZWxlY3RlZCBjb25maWd1cmF0aW9ucyAoNzYgZXBvY2hzKSwgd2hlcmVhcyBDNSBhbmQgQzYgaGF2ZSBtZWRpYW5zIG5lYXIgMTIgZXBvY2hzLiBUaGlzIGlzIGFuIGludGVybmFsIHRyYWluaW5nIGRpYWdub3N0aWMsIG5vdCB0aGUgZHVyYXRpb24gdXNlZCBmb3IgdGhlIGZpbmFsIHJlZml0LgoKYGBge3Igc2VsZWN0ZWQtZXBvY2hzLCBmaWcud2lkdGg9MTEsIGZpZy5oZWlnaHQ9N30KZ2dwbG90KHNlbGVjdGVkX2NvbmZpZ3VyYXRpb25zLCBhZXMoTW9kZWwsIE1lZGlhbl9FYXJseVN0b3BfZXBvY2gsIGZpbGwgPSBNb2RlbCkpICsKICBnZW9tX2JveHBsb3Qob3V0bGllci5zaXplID0gMC41KSArIGZhY2V0X3dyYXAofiBHcm91cCkgKwogIHNjYWxlX3lfbG9nMTAoKSArIGxhYnMoeCA9IE5VTEwsIHkgPSAiTWVkaWFuIGJlc3QgaW50ZXJuYWwgZXBvY2ggKGxvZyBzY2FsZSkiKSArCiAgdGhlbWVfZ2RvY3MoKSArIHRoZW1lKGxlZ2VuZC5wb3NpdGlvbiA9ICJub25lIiwgYXhpcy50ZXh0LnggPSBlbGVtZW50X3RleHQoYW5nbGUgPSAzMCwgaGp1c3QgPSAxKSkKYGBgCgojIyAxMS4gT3V0cHV0IGFydGlmYWN0cwoKVGhlIGRhdGFzZXQtc3BlY2lmaWMgYXJ0aWZhY3RzIGJlbG93IHByb3ZpZGUgdGhlIGRlZmluaXRpdmUgaW50ZXJuYWwgdHVuaW5nCnJlc3VsdHMgZm9yIHRoZSBzdWJzZXF1ZW50IEFOTiBtb2R1bGUuIFRoZSBzZWxlY3Rpb24gU0hBLTI1NiBpcyBjYWxjdWxhdGVkCmZyb20gdGhlIGFjdHVhbCBDU1YgYmVmb3JlIHJlYWRpbmcgaXQgYW5kIGNoZWNrZWQgYWdhaW4gYmVmb3JlIGV4cG9ydC4KVGhlIG1ldGFkYXRhIGZpbGUgY29udGFpbnMgb25lIGxpc3Qgb2JqZWN0IHJlY29yZGluZyB0aGUgc291cmNlIHNlbGVjdGlvbgpoYXNoIGFuZCB0aGUgY29tcHV0YXRpb25hbCBzZXR0aW5ncy4gVGhlIHNlbGVjdGlvbiBpcyBwcmVzZXJ2ZWQgYXMgc3RvcmVkCmluIHRoZSB1bmlmaWVkIGFyY2hpdmUuIFRoZXNlIGZpbGVzIGRvIG5vdCBjb250YWluIGV4dGVybmFsIHByZWRpY3Rpb25zIG9yCmV4dGVybmFsIG1ldHJpY3MuIFRoZSBoaXN0b3JpY2FsIHR1bmluZyBhcnRpZmFjdHMgYXJlIG5vdCBvdmVyd3JpdHRlbi4KCmBgYHtyIGV4cG9ydC10dW5pbmctcmVzdWx0c30Kc3RvcGlmbm90KGlkZW50aWNhbChkaWdlc3Q6OmRpZ2VzdChzZWxlY3Rpb25fZmlsZSwgYWxnbyA9ICJzaGEyNTYiLAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBmaWxlID0gVFJVRSwgc2VyaWFsaXplID0gRkFMU0UpLAogICAgICAgICAgICAgICAgICAgIHNlbGVjdGlvbl9zaGEyNTYpKQpkaXIuY3JlYXRlKG91dHB1dF9kaXIsIHJlY3Vyc2l2ZSA9IFRSVUUsIHNob3dXYXJuaW5ncyA9IEZBTFNFKQojIFBlcnNpc3QgdGhlIHRhc2stc3BlY2lmaWMgc2NoZWR1bGUgYXMgd2VsbCBhcyBhbGwgaW50ZXJuYWwgcmVzdWx0cy4Kc2F2ZVJEUyhjYW5kaWRhdGVfZ3JpZCwgZmlsZS5wYXRoKG91dHB1dF9kaXIsICJjYW5kaWRhdGVfZ3JpZC5yZHMiKSkKc2F2ZVJEUyhjYW5kaWRhdGVfc3VtbWFyeSwgZmlsZS5wYXRoKG91dHB1dF9kaXIsICJjYW5kaWRhdGVfc3VtbWFyeS5yZHMiKSkKc2F2ZVJEUyhmb2xkX3Jlc3VsdHMsIGZpbGUucGF0aChvdXRwdXRfZGlyLCAiZm9sZF9yZXN1bHRzLnJkcyIpKQpzYXZlUkRTKHNlbGVjdGVkX2NvbmZpZ3VyYXRpb25zLCBmaWxlLnBhdGgob3V0cHV0X2RpciwgInNlbGVjdGVkX2NvbmZpZ3VyYXRpb25zLnJkcyIpKQpydW5fbWV0YWRhdGEgPC0gbGlzdChkYXRhc2V0ID0gZGF0YXNldCwgcmVmZXJlbmNlX2NvbW1pdCA9ICI3Yzc2NjYzMzQwMDYwOTIwNGFkN2UzM2U1ZTYxNTMzOWI1ZmI3NjdiIiwKICAgICAgICAgICAgICAgICAgICAgc2VsZWN0aW9uX3NoYTI1NiA9IHNlbGVjdGlvbl9zaGEyNTYsCiAgICAgICAgICAgICAgICAgICAgIHRhc2tzID0gbnJvdyh0YXNrcyksIGNhbmRpZGF0ZXMgPSBucm93KGNhbmRpZGF0ZV9zdW1tYXJ5KSwKICAgICAgICAgICAgICAgICAgICAgaW5uZXJfZml0cyA9IG5yb3coZm9sZF9yZXN1bHRzKSwgc2VsZWN0ZWQgPSBucm93KHNlbGVjdGVkX2NvbmZpZ3VyYXRpb25zKSwKICAgICAgICAgICAgICAgICAgICAgbWF4X2Vwb2NocyA9IDIwMDBMLCBwYXRpZW5jZSA9IDI1TCwgbWluX2RlbHRhID0gMWUtNiwKICAgICAgICAgICAgICAgICAgICAgZWFybHlfdmFsaWRhdGlvbl9mcmFjdGlvbiA9IDAuMTUsCiAgICAgICAgICAgICAgICAgICAgIHRyYWluaW5nX2NhbGxzX2luX3JlbmRlciA9IDBMLCBvdXRlcl9tZXRyaWNzX3VzZWQgPSBGQUxTRSkKc2F2ZVJEUyhydW5fbWV0YWRhdGEsIGZpbGUucGF0aChvdXRwdXRfZGlyLCAicnVuX21ldGFkYXRhLnJkcyIpKQprbml0cjo6a2FibGUoZGF0YS5mcmFtZShBcnRpZmFjdCA9IGMoImNhbmRpZGF0ZV9ncmlkLnJkcyIsICJjYW5kaWRhdGVfc3VtbWFyeS5yZHMiLAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICJmb2xkX3Jlc3VsdHMucmRzIiwgInNlbGVjdGVkX2NvbmZpZ3VyYXRpb25zLnJkcyIsCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgInJ1bl9tZXRhZGF0YS5yZHMiKSwKICAgICAgICAgICAgICAgICAgICAgICAgIFJlY29yZHMgPSBjKG5yb3coY2FuZGlkYXRlX2dyaWQpLCBucm93KGNhbmRpZGF0ZV9zdW1tYXJ5KSwKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIG5yb3coZm9sZF9yZXN1bHRzKSwgbnJvdyhzZWxlY3RlZF9jb25maWd1cmF0aW9ucyksIDFMKSksCiAgICAgICAgICAgICByb3cubmFtZXMgPSBGQUxTRSwgY2FwdGlvbiA9ICJEZWZpbml0aXZlIHR1bmluZyBvdXRwdXRzIikKY2F0KCJFMDFINF9UVU5JTkdfUkVOREVSX1BBU1NfTk9fVFJBSU5JTkc6IiwgZGF0YXNldCwgIlxuIikKYGBgCgpUaGUgbmV4dCBtb2R1bGUgbG9hZHMgdGhlIHNlbGVjdGVkIGh5cGVycGFyYW1ldGVycyBhbmQgaGFuZGxlcyBmaW5hbCBlcG9jaApzZWxlY3Rpb24sIGZpbmFsIGZpdHRpbmcgYW5kIGhlbGQtb3V0IHByZWRpY3Rpb24uIFRoZSBhcmNoaXZlZCBmaW5hbCByZWZpdHMKYWxyZWFkeSBleGlzdCBmb3IgZXZlcnkgc2VsZWN0ZWQgY29uZmlndXJhdGlvbjsgdGhlaXIgaW50ZWdyYXRpb24gaXMgc2VwYXJhdGUKZnJvbSB0aGlzIHR1bmluZyB0dXRvcmlhbC4K</div>
+
+<!-- Adjust MathJax settings so that all math formulae are shown using
+TeX fonts only; see
+https://docs.mathjax.org/en/latest/web/configuration.html. This will make
+the presentation more consistent at the cost of the webpage sometimes
+taking slightly longer to load. Note that this only works because the
+footer is added to webpages before the MathJax javascript. -->
+<script type="text/x-mathjax-config">
+  MathJax.Hub.Config({
+    "HTML-CSS": { availableFonts: ["TeX"] }
+  });
+</script>
+
+
+
+
+</div>
+</div>
+
+</div>
+
+<script>
+
+// add bootstrap table styles to pandoc tables
+function bootstrapStylePandocTables() {
+  $('tr.odd').parent('tbody').parent('table').addClass('table table-condensed');
+}
+$(document).ready(function () {
+  bootstrapStylePandocTables();
+});
+
+
+</script>
+
+<!-- tabsets -->
+
+<script>
+$(document).ready(function () {
+  window.buildTabsets("TOC");
+});
+
+$(document).ready(function () {
+  $('.tabset-dropdown > .nav-tabs > li').click(function () {
+    $(this).parent().toggleClass('nav-tabs-open');
+  });
+});
+</script>
+
+<!-- code folding -->
+<script>
+$(document).ready(function () {
+  window.initializeSourceEmbed("simulated_data_ann_tuning.Rmd");
+  window.initializeCodeFolding("show" === "show");
+});
+</script>
+
+<script>
+$(document).ready(function ()  {
+
+    // temporarily add toc-ignore selector to headers for the consistency with Pandoc
+    $('.unlisted.unnumbered').addClass('toc-ignore')
+
+    // move toc-ignore selectors from section div to header
+    $('div.section.toc-ignore')
+        .removeClass('toc-ignore')
+        .children('h1,h2,h3,h4,h5').addClass('toc-ignore');
+
+    // establish options
+    var options = {
+      selectors: "h1,h2,h3",
+      theme: "bootstrap3",
+      context: '.toc-content',
+      hashGenerator: function (text) {
+        return text.replace(/[.\\/?&!#<>]/g, '').replace(/\s/g, '_');
+      },
+      ignoreSelector: ".toc-ignore",
+      scrollTo: 0
+    };
+    options.showAndHide = true;
+    options.smoothScroll = true;
+
+    // tocify
+    var toc = $("#TOC").tocify(options).data("toc-tocify");
+});
+</script>
+
+<!-- dynamically load mathjax for compatibility with self-contained -->
+<script>
+  (function () {
+    var script = document.createElement("script");
+    script.type = "text/javascript";
+    script.src  = "https://mathjax.rstudio.com/latest/MathJax.js?config=TeX-AMS-MML_HTMLorMML";
+    document.getElementsByTagName("head")[0].appendChild(script);
+  })();
+</script>
+
+</body>
+</html>

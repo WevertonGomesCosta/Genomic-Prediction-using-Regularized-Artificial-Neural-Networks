@@ -11,6 +11,8 @@ output:
     toc_depth: 3
     code_folding: show
     code_download: true
+    pandoc_args:
+      - "--from=markdown+autolink_bare_uris+tex_math_single_backslash-native_divs"
 editor_options:
   chunk_output_type: console
 ---
@@ -423,8 +425,7 @@ plot_results$Model <- factor(
 )
 ```
 
-The scenario-specific averages below are retained only for optional export;
-the figures preserve the 25 values rather than replacing them with a mean.
+The scenario-specific averages are exported for inspection; the figures retain all 25 task-level values rather than replacing them with a mean.
 
 ```{r scenario-performance}
 # Average tasks within each scenario/model only, never across C1-C6.
@@ -1324,17 +1325,21 @@ the six simulated settings.
 
 ## 7. Regularization effects among ANN models
 
-ANN-0, ANN-L1, ANN-L2, and ANN-L1+L2 share the architecture and learning
-rate selected with ANN-0 within each outer task, as established in M04.
-Their differences therefore describe the evaluated regularization
-choices **conditional on that shared structural selection rule**.
+The four ANN variants use the independently selected architecture, learning
+rate and applicable penalties from the [unified tuning](simulated_data_ann_tuning.html).
+All selections use only inner-assessment results. ANN-0 is the reference
+without explicit L1/L2 weight penalties, but still uses early stopping.
+Differences compare the complete tuned procedures, not isolated causal
+penalty effects conditional on identical architectures.
 
 Compare the four ANN variants within each C1-C6 panel for the genetic
-and phenotype metrics. The Pearson and Spearman figures reveal their
-association with the two evaluation targets, RMSE and MAE show error
-magnitudes, and bias and slope show calibration differences. The
-relative effects of L1 and L2 should not be summarized by a mean
-that pools the six genetic scenarios.
+and phenotype metrics. The clearest genetic-value Pearson gain from explicit
+regularization occurs in C1; the other scenarios do not show a uniform gain.
+For the complementary phenotype target, ANN_L2 has the largest mean Spearman
+in C3 among the seven models, despite the GBLUP advantage for genetic-value
+recovery. The target and metric must therefore remain explicit. RMSE and MAE
+quantify error, and bias and slope quantify complementary calibration.
+No raw error mean is pooled across the six scenarios.
 
 ## 8. Scientific conclusion
 
@@ -1347,11 +1352,13 @@ Pearson and Spearman quantify linear and rank association; RMSE and MAE
 quantify prediction error; bias and slope assess calibration relative to
 zero and one. Descriptive differences do not establish statistical
 significance or a universal ranking across simulation settings.
-The scenario-specific means can optionally be exported for inspection,
-but no global model performance summary is generated.
+The scenario-specific means are exported for inspection; no global model
+performance summary is generated. The expanded candidate domain was developed
+through retrospective experimentation with these data; the reused outer
+partitions do not constitute a new independent validation.
 
-```{r save-comparison-summaries, eval=FALSE, include=FALSE}
-# Optional: export scenario-specific means for external inspection.
+```{r save-comparison-summaries, eval=TRUE, include=FALSE}
+# Export scenario-specific means for external inspection.
 dir.create(
   "output/simulated/comparison",
   recursive = TRUE,
@@ -1367,4 +1374,4 @@ write.csv(
 
 ## 9. Navigation
 
-[GBLUP models](simulated_data_gblup.html) | [Regularized ANN](simulated_data_ann.html) | [Home](index.html)
+[GBLUP models](simulated_data_gblup.html) | [ANN tuning](simulated_data_ann_tuning.html) | [Regularized ANN](simulated_data_ann.html) | [Home](index.html)

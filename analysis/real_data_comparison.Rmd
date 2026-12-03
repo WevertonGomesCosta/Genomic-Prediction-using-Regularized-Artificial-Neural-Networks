@@ -10,6 +10,8 @@ output:
     toc_depth: 3
     toc_float: true
     code_download: true
+    pandoc_args:
+      - "--from=markdown+autolink_bare_uris+tex_math_single_backslash-native_divs"
     code_folding: show
 editor_options:
   chunk_output_type: console
@@ -45,9 +47,10 @@ whereas the ANN variants use genomic markers as network inputs.
 The population comprises 195 individuals evaluated for Cer, BM and LP.
 Five repetitions of five-fold outer cross-validation yield 25
 assessment splits per trait and model, each with 39 held-out individuals.
-The ANN hyperparameters were selected within the corresponding outer
-analysis samples in R04B; GBLUP uses the three prespecified structures
-in R04A.
+ANN hyperparameters were selected separately for each variant using only
+inner-assessment results in [the unified tuning module](real_data_ann_tuning.html);
+R04B uses those selections for final fitting. GBLUP uses the three prespecified
+structures in R04A.
 
 Unlike the simulated analysis, the real data do not provide known true
 genetic values. The evaluation target is the phenotypic BLUP, which was
@@ -846,7 +849,7 @@ knitr::kable(
   kableExtra::scroll_box(width = "100%")
 ```
 
-```{r save-performance-summary, eval=FALSE}
+```{r save-performance-summary, eval=TRUE}
 write.csv(performance_summary, PERFORMANCE_SUMMARY_CSV, row.names = FALSE)
 ```
 
@@ -857,10 +860,9 @@ stored assessments contribute to each correlation summary. The four
 constant-prediction assessments in LP remain valid for the error
 metrics. The bias and slope summaries are presented in Section 3.2.
 
-For Cer and BM, GBLUP_A has the highest mean Pearson and Spearman
-among the seven methods. For LP, the available-split means use
-different sets of assessments and are not directly comparable as
-matched estimates.
+The available-split means describe each model's defined correlations.
+For LP they use different sets of assessments and are not directly
+comparable as matched estimates. The next section compares common splits.
 
 ### 4.3 Common finite splits for direct correlation comparison
 
@@ -1052,19 +1054,15 @@ common_correlation_display |>
   )
 ```
 
-```{r save-common-finite-correlations, eval=FALSE}
+```{r save-common-finite-correlations, eval=TRUE}
 write.csv(common_correlation_summary, COMMON_CORRELATION_SUMMARY_CSV, row.names = FALSE)
 ```
 
-For Cer and BM, all 25 splits contribute to both common sets.
-For LP, 23 splits contribute to each. On those common splits,
-GBLUP_A, GBLUP_AD and GBLUP_ADE have mean Pearson correlations
-of approximately 0.2073, 0.1990 and 0.1975, respectively, while
-ANN_L2 has 0.1762. In contrast, the available-split means of
-ANN_L2 (0.1918), GBLUP_AD (0.1742) and GBLUP_ADE (0.1728)
-give a different ordering. The common subset makes the compared
-means refer to identical assessments, but does not eliminate the
-scientific relevance of undefined correlations.
+For Cer and BM all 25 splits contribute to both common sets; for LP,
+23 splits contribute to each. The common-split table above reports the
+updated model means on identical assessments. The available-split means
+need not yield the same ordering. Undefined correlations remain scientifically
+relevant and the error metrics retain all 25 splits.
 
 ### 4.4 Best predictive metrics by trait
 
@@ -1167,15 +1165,13 @@ predictive_winners |>
   kableExtra::scroll_box(width = "100%")
 ```
 
-```{r save-predictive-winners, eval=FALSE}
+```{r save-predictive-winners, eval=TRUE}
 write.csv(predictive_winners, PREDICTIVE_WINNERS_CSV, row.names = FALSE)
 ```
 
-For the archived results, GBLUP_A has the highest mean correlations
-on common splits and the smallest mean RMSE for all three traits.
-It also has the smallest mean MAE for Cer and LP; GBLUP_AD has
-the smallest mean MAE for BM. These are descriptive extrema, not
-a single universal ranking across criteria.
+The table identifies the numerical leaders under each criterion at full
+stored precision. These are descriptive extrema, not a single universal
+ranking across criteria.
 
 ### 4.5 Distribution of split-level performance
 
@@ -1576,7 +1572,7 @@ paired_summary |>
   kableExtra::scroll_box(width = "100%")
 ```
 
-```{r save-matched-contrasts, eval=FALSE}
+```{r save-matched-contrasts, eval=TRUE}
 write.csv(paired_summary, PAIRED_SUMMARY_CSV, row.names = FALSE)
 ```
 
@@ -1696,14 +1692,10 @@ ggsave(
 )
 ```
 
-For Cer and BM, all 12 pairs favor GBLUP in the mean contrast
-for each of the four primary metrics. For LP, some pairwise
-correlation contrasts favor ANN, although all RMSE and MAE
-contrasts favor GBLUP. The positive LP correlation contrasts
-are compatible with the seven-model common-split results: the
-matched pairwise summaries may use 23 or 24 finite splits,
-whereas the seven-model comparison uses 23. RMSE and MAE
-contrasts use all 25 splits for every pair.
+The range and direction table reports the updated positive, zero and
+negative mean contrasts for each trait and metric. Pairwise correlation
+contrasts can use 23 or 24 finite splits for LP, whereas the seven-model
+comparison uses 23. Error contrasts use all 25 splits for every pair.
 
 A positive mean contrast does not imply that ANN outperforms GBLUP
 in every split. Similarly, a negative mean contrast does not
@@ -1937,7 +1929,7 @@ ranking_display |>
   kableExtra::scroll_box(width = "100%")
 ```
 
-```{r save-ranking-summary, eval=FALSE}
+```{r save-ranking-summary, eval=TRUE}
 write.csv(ranking_summary, RANKING_SUMMARY_CSV, row.names = FALSE)
 ```
 
@@ -2032,14 +2024,10 @@ ranking_winners |>
 write.csv(ranking_winners, RANKING_WINNERS_CSV, row.names = FALSE)
 ```
 
-In the stored results, GBLUP_A has the highest global Spearman
-and lowest mean absolute rank error for Cer; ANN_0 has those
-descriptive optima for BM, and ANN_L2 for LP. The three GBLUP
-structures tie for the largest Cer upper-group recovery (22 of 39).
-ANN_0 recovers 12 of 39 for BM and ANN_L1_L2 recovers 13 of 39
-for LP. The ranking criteria therefore need not favor the model
-with the highest mean split-level association or lowest mean
-prediction error in Section 4.
+The ranking-winners table reports the updated numerical leaders and
+upper-group recovery counts, including exact ties. These criteria need
+not favor the model with the highest mean split-level association or
+lowest prediction error in Section 4.
 
 ### 6.4 Ranking comparison figures
 
@@ -2171,12 +2159,11 @@ quintile assignments,
 Q_i=1+\left\lfloor\frac{\widehat R_i-1}{39}\right\rfloor.
 \]
 
-Average ranks can produce unequal groups if a tie crosses a
-quintile boundary. Consequently, the next block also compares
-the rank-based assignments with the positions obtained by
-ordering GEBV in decreasing order and ID as the secondary
-criterion. The historical allocation is retained because the
-stored predicted ranks are untied and both assignments coincide.
+Average ranks can produce unequal groups if a tie crosses a quintile
+boundary. The next block therefore compares rank-based assignments with
+positions obtained by ordering GEBV in decreasing order and ID as the
+secondary criterion. The original rank-based definition is retained;
+the diagnostics report whether the two assignments coincide.
 The observed BLUP ranks can contain ties; they are not used to
 construct these GEBV quintiles.
 
@@ -2442,13 +2429,11 @@ knitr::kable(
 The coefficient describes agreement between genomic models, not
 agreement with observed BLUPs or predictive superiority.
 The 63 coefficients are not independent because they reuse the
-same individuals and models. In the stored results, agreement
-between GBLUP_AD and GBLUP_ADE is particularly high; the largest
-disagreements occur between some GBLUP and ANN pairs, especially
-for LP. Identical or similar quintile classifications need not
-imply identical predicted values or rank positions.
+same individuals and models. The pairwise results quantify the updated
+agreement between the seven fitted procedures. Similar quintile assignments
+need not imply identical predicted values or rank positions.
 
-```{r save-quintile-kappa-summary, eval=FALSE}
+```{r save-quintile-kappa-summary, eval=TRUE}
 write.csv(kappa_summary, KAPPA_SUMMARY_CSV, row.names = FALSE)
 ```
 
@@ -2685,130 +2670,108 @@ ggsave(
 
 ## 8. Integrated interpretation
 
-### 8.1 Cer
-
-GBLUP_A gives the highest common-split mean Pearson (0.6303)
-and Spearman (0.6297), and the smallest mean RMSE (0.1615).
-The matched contrasts favor GBLUP for every ANN–GBLUP pair
-and primary metric. The three GBLUP structures differ little
-in predictive performance for this trait.
-
-GBLUP_A also has the highest global Spearman (0.6425) and the
-smallest mean absolute rank error (36.40 positions). All three
-GBLUP structures recover 22 of the 39 observed upper-group
-individuals. ANN_L1_L2 gives the highest global Spearman among
-the ANN variants (0.6145), while ANN_L1 recovers the most
-upper-group individuals among the ANNs (20 of 39).
-
-GBLUP_AD and GBLUP_ADE have identical quintile assignments
-(weighted kappa 1). The lowest kappa (0.7821) is shared by
-GBLUP_AD versus ANN_0 and GBLUP_ADE versus ANN_0.
-
-### 8.2 BM
-
-GBLUP_A gives the highest common-split Pearson (0.3062) and
-Spearman (0.2607) and the smallest RMSE (0.1445);
-GBLUP_AD gives the smallest MAE (0.1190). All matched mean
-contrasts favor GBLUP, although the differences are smaller
-than for Cer in correlation units.
-
-Individual ordering gives a different result: ANN_0 has the
-highest global Spearman (0.2686), the smallest mean absolute
-rank error (54.24 positions) and the greatest upper-group
-recovery (12 of 39). These descriptive differences do not
-imply reliable selection of every individual. The highest kappa
-is 0.9615 (GBLUP_AD versus GBLUP_ADE) and the lowest is
-0.6603 (GBLUP_A versus ANN_L2).
-
-### 8.3 LP
-
-GBLUP_A gives the highest mean Pearson (0.2073) and Spearman
-(0.2137) on the 23 common finite splits. It also gives the
-smallest RMSE (1.2385) and MAE (0.9756) on all 25 splits.
-The four constant-prediction GBLUP assessments remain part of
-the error evaluation.
-
-Six matched correlation contrasts favor an ANN when compared
-with GBLUP_AD or GBLUP_ADE on 24 finite splits. All matched
-error contrasts favor GBLUP. These comparisons refer to different
-finite subsets and do not conflict with the seven-model ordering.
-
-After OOF aggregation, ANN_L2 gives the highest global Spearman
-(0.2308) and the smallest mean absolute rank error (54.27
-positions), while ANN_L1_L2 recovers the most upper-group
-individuals (13 of 39). Weighted kappa ranges from 0.4359
-(GBLUP_A versus ANN_L2) to 0.9872 (GBLUP_AD versus GBLUP_ADE),
-illustrating differences between model-specific selection strata.
+```{r integrated-interpretation, results='asis'}
+for (trait_name in traits) {
+  p <- predictive_winners[predictive_winners$Trait == trait_name, , drop = FALSE]
+  r <- ranking_winners[ranking_winners$Trait == trait_name, , drop = FALSE]
+  k <- kappa_summary[kappa_summary$Trait == trait_name, , drop = FALSE]
+  q <- contrast_ranges[contrast_ranges$Trait == trait_name, , drop = FALSE]
+  cat(sprintf("### 8.%d %s\n\n", match(trait_name, traits), trait_name))
+  cat(sprintf(paste0("On %d common finite splits, **%s** has the largest mean Pearson (%.4f); ",
+    "on %d common finite splits, **%s** has the largest mean Spearman (%.4f). ",
+    "Across all 25 splits, the lowest mean RMSE is %.4f (**%s**) and the lowest mean MAE is %.4f (**%s**).\n\n"),
+    p$Pearson_Common_N, p$Best_Pearson_Model, p$Best_Pearson,
+    p$Spearman_Common_N, p$Best_Spearman_Model, p$Best_Spearman,
+    p$Best_RMSE, p$Best_RMSE_Model, p$Best_MAE, p$Best_MAE_Model))
+  cat(paste0("The numbers of model-pair mean contrasts favoring ANN out of 12 are ",
+    paste(sprintf("%s: %d", q$Metric, q$Favors_ANN), collapse = "; "),
+    ". Each correlation contrast uses its own matched finite splits.\n\n"))
+  cat(sprintf(paste0("After averaging the five OOF predictions per individual, **%s** has the largest global Spearman (%.4f), ",
+    "**%s** has the smallest mean absolute rank error (%.2f positions), ",
+    "and **%s** recovers the most observed upper-group individuals (%d of 39).\n\n"),
+    r$Best_Ranking_Spearman_Model, r$Best_Ranking_Spearman,
+    r$Best_Mean_Rank_Error_Model, r$Best_Mean_Rank_Error,
+    r$Best_Top20_Model, r$Best_Top20_Overlap_N))
+  for (bound in c("minimum", "maximum")) {
+    value <- if (bound == "minimum") min(k$Weighted_Kappa, na.rm = TRUE) else max(k$Weighted_Kappa, na.rm = TRUE)
+    pair <- k[is.finite(k$Weighted_Kappa) & k$Weighted_Kappa == value, , drop = FALSE]
+    cat(sprintf("The %s weighted kappa is %.4f (%s). ", bound, value,
+      paste(paste(pair$Model_1, pair$Model_2, sep = " versus "), collapse = "; ")))
+  }
+  cat("Agreement between procedures is distinct from predictive accuracy.\n\n")
+}
+```
 
 ### 8.4 Explicit weight regularization
 
-The ANN variants are compared within each trait using ANN_0 as
-the reference without explicit L1 or L2 weight penalties.
-All variants use early stopping in the selection of training
-duration, and their hyperparameters were tuned separately within
-the outer analysis samples. Differences are therefore comparisons
-of the fitted procedures, not isolated causal effects of penalties.
+The variants use independently selected architectures, learning rates and
+applicable penalties from the same unified candidate search. All use early
+stopping; comparisons with ANN_0 describe entire tuned procedures rather
+than isolated effects of the weight penalties.
 
-| Trait | Highest ANN common-split Pearson | Highest ANN common-split Spearman | Smallest ANN RMSE | Smallest ANN MAE | Highest ANN global Spearman | Largest ANN upper-group recovery |
-|:------|:---------------------------------|:----------------------------------|:------------------|:-----------------|:----------------------------|:--------------------------------|
-| Cer | ANN_L1_L2 | ANN_L1_L2 | ANN_L1_L2 | ANN_L1_L2 | ANN_L1_L2 | ANN_L1 |
-| BM | ANN_L1_L2 | ANN_0 | ANN_L1_L2 | ANN_L2 | ANN_0 | ANN_0 |
-| LP | ANN_L2 | ANN_L2 | ANN_L1 | ANN_L1 | ANN_L2 | ANN_L1_L2 |
+The table identifies descriptive ANN leaders, retaining exact ties.
+Correlations use the seven-model common finite splits; ranking statistics
+use the 195 individuals and errors use all 25 splits.
 
-For Cer, combining L1 and L2 gives favorable mean association
-and error relative to ANN_0, although L1 alone recovers more
-upper-group individuals. For BM, the combined penalty gives
-the highest ANN Pearson and lowest RMSE, but ANN_0 gives
-better global ordering and upper-group recovery. For LP, L2
-gives stronger correlation and global ordering, while L1 gives
-the smallest mean errors among the ANNs. The combined penalty
-gives the largest upper-group recovery.
+```{r unified-ann-leaders}
+ann_leaders <- data.frame()
+for (trait_name in traits) {
+  a <- common_correlation_summary[common_correlation_summary$Trait == trait_name &
+      common_correlation_summary$Model %in% ann_models, , drop = FALSE]
+  b <- performance_summary[performance_summary$Trait == trait_name &
+      performance_summary$Model %in% ann_models, , drop = FALSE]
+  c <- ranking_summary[ranking_summary$Trait == trait_name &
+      ranking_summary$Model %in% ann_models, , drop = FALSE]
+  ann_leaders <- rbind(ann_leaders, data.frame(
+    Trait = trait_name,
+    Pearson = paste(a$Model[a$Pearson_Common == max(a$Pearson_Common)], collapse = ", "),
+    Spearman = paste(a$Model[a$Spearman_Common == max(a$Spearman_Common)], collapse = ", "),
+    RMSE = paste(b$Model[b$RMSE == min(b$RMSE)], collapse = ", "),
+    MAE = paste(b$Model[b$MAE == min(b$MAE)], collapse = ", "),
+    Global_Spearman = paste(c$Model[c$Ranking_Spearman == max(c$Ranking_Spearman)], collapse = ", "),
+    Top20 = paste(c$Model[c$Top20_Overlap_N == max(c$Top20_Overlap_N)], collapse = ", "),
+    stringsAsFactors = FALSE))
+}
+knitr::kable(ann_leaders, format = "html", row.names = FALSE,
+  caption = "Descriptive leaders among ANN variants by trait and criterion") |>
+  kableExtra::scroll_box(width = "100%")
+```
 
-The calibration results complement these comparisons. GBLUP
-has the smallest absolute mean bias for each trait, whereas
-ANN_L1 (Cer and LP) and ANN_L1_L2 (BM) have mean slopes
-closest to one. In LP, the GBLUP slopes are highly variable
-and exclude constant-prediction splits. A mean slope close to
-one alone does not establish reliable prediction or calibration
-on every split.
+The complementary bias and slope table in Section 3.2 should be read
+against zero and one, respectively. Near-constant predictions can yield
+unstable slopes, and a slope near one is not by itself evidence of
+accurate prediction. The various criteria need not favor the same variant.
 
 ### 8.5 Conclusions and limitations
 
-The seven procedures share the same outer assessment individuals
-and the same observed BLUPs. GBLUP_A provides the highest
-descriptive common-split association in all three traits and
-the smallest mean RMSE. The ranking and recovery criteria
-favor different procedures for BM and LP. This is compatible
-with the fact that averaging repeated OOF predictions changes
-the unit of evaluation from held-out splits to individuals.
+The seven procedures share the same outer assessment individuals and observed
+BLUPs. The results above distinguish common-split association and prediction
+error from global individual ordering, upper-group recovery and agreement
+between model-specific ranking strata. They do not establish universal or
+statistically significant superiority. The expanded candidate domain was
+constructed retrospectively using these datasets; the reused outer partitions
+are not a new independent validation of the procedure.
 
-The three GBLUP structures produce highly similar quintile
-assignments. Agreement is reported separately for each of
-the 21 unordered model pairs within each trait; no family-level
-kappa average is calculated. High agreement does not establish
+The 21 unordered model pairs within each trait remain separate; no
+family-level kappa average is calculated. High agreement does not establish
 predictive validity.
 
-The comparison is against precomputed phenotypic BLUPs rather
-than known true genetic values. Repeated cross-validation
-reuses individuals, and neither split-level variability nor
-matched mean differences are interpreted as independent-replicate
-inference. The sample contains 195 individuals and the conclusions
-are conditional on these data and the fitted procedures.
-Upper-group recovery is based on descending BLUPs, not
-necessarily the favorable selection direction for each trait,
-and cannot be interpreted as realized genetic gain.
+The comparison is against precomputed phenotypic BLUPs rather than known true
+genetic values. Repeated cross-validation reuses individuals, and neither
+split-level variability nor matched differences constitute independent-replicate
+inference. The sample contains 195 individuals and the conclusions are conditional
+on these data and the fitted procedures. Upper-group recovery is based on
+descending BLUPs, not necessarily the favorable selection direction, and is not
+realized genetic gain.
 
 ## 9. Numerical outputs, figures and navigation
 
 ### 9.1 Numerical summaries
 
-The seven CSV files in `output/real/comparison/` contain the
-comparison summaries shown in the tutorial. The six unchanged
-summaries retain their existing exports; the ranking-winners CSV
-is written by the code in Section 6.3 so that tied optima are
-represented in the saved result as well as in the HTML.
-No model fitting or modification of the upstream R04A and R04B
-outputs is required.
+The seven CSV files in `output/real/comparison/` are refreshed during
+rendering from the current stored predictions and rankings. The original
+seven output schemas are retained. No fitting or modification of the
+upstream R04A and R04B outputs is required.
 
 ```{r comparison-output-inventory}
 comparison_output_inventory <- data.frame(
@@ -2868,6 +2831,7 @@ LZW compression.
 | [R02](real_data_audit.html) | Genomic and phenotypic data preprocessing |
 | [R03](real_data_validation.html) | Cross-validation design |
 | [R04A](real_data_gblup.html) | GBLUP models |
+| [ANN tuning](real_data_ann_tuning.html) | Unified hyperparameter search |
 | [R04B](real_data_ann.html) | Regularized ANN |
 | [M05](simulated_data_comparison.html) | Simulated-data model comparison |
 | [Home](index.html) | Project overview |

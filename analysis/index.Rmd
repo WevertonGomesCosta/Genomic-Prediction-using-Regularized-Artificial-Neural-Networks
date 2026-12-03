@@ -11,6 +11,8 @@ output:
     toc_depth: 3
     toc_float: true
     code_download: true
+    pandoc_args:
+      - "--from=markdown+autolink_bare_uris+tex_math_single_backslash-native_divs"
 editor_options:
   chunk_output_type: console
 github-repo: WevertonGomesCosta/Genomic-Prediction-using-Regularized-Artificial-Neural-Networks
@@ -72,8 +74,9 @@ Read each sequence in order: the preparation and validation modules establish th
 1. [M01 — Data preparation](simulated_data_audit.html) — phenotypes, true genetic values, genotypes, genetic maps, QTL and simulation scenarios.
 2. [M02 — Pre-validation](simulated_data_validation.html) — shared outer folds and nested inner partitions.
 3. [M03 — GBLUP](simulated_data_gblup.html) — additive, dominance and epistatic genomic structures and held-out prediction.
-4. [M04 — Regularized ANN](simulated_data_ann.html) — network architecture, hyperparameter selection, training duration and held-out prediction.
-5. [M05 — Model comparison](simulated_data_comparison.html) — scenario-specific evaluation of true genetic values and simulated phenotypes.
+4. [M04 — ANN hyperparameter tuning](simulated_data_ann_tuning.html) — unified inner-fold search and selected configurations.
+5. [M04 — Regularized ANN](simulated_data_ann.html) — final epoch selection, saved fits and held-out predictions.
+6. [M05 — Model comparison](simulated_data_comparison.html) — scenario-specific evaluation of true genetic values and simulated phenotypes.
 
 #### Real data
 
@@ -81,8 +84,9 @@ Read each sequence in order: the preparation and validation modules establish th
 2. [R02 — Data preparation](real_data_audit.html) — integration with `geno_real.rds`, alignment and marker quality control.
 3. [R03 — Pre-validation](real_data_validation.html) — common outer and inner cross-validation partitions.
 4. [R04A — GBLUP](real_data_gblup.html) — three genomic covariance structures, predictions and diagnostics.
-5. [R04B — Regularized ANN](real_data_ann.html) — nested tuning, training duration, fitting and prediction.
-6. [R05 — Model comparison](real_data_comparison.html) — predictive performance, matched contrasts, individual rankings and agreement between models.
+5. [R04B — ANN hyperparameter tuning](real_data_ann_tuning.html) — unified inner-fold search and selected configurations.
+6. [R04B — Regularized ANN](real_data_ann.html) — final epoch selection, saved fits and held-out predictions.
+7. [R05 — Model comparison](real_data_comparison.html) — predictive performance, matched contrasts, individual rankings and agreement between models.
 
 ### Validation scope and evaluation
 
@@ -94,7 +98,7 @@ Pearson, Spearman, RMSE and MAE are the primary metrics; prediction bias and cal
 
 ### Reproducibility and project information
 
-The versioned website in `docs/` can be inspected without repeating the computationally intensive fits. The methodological code is available in the analytical pages; full reconstruction requires the canonical inputs, the recorded R environment and deliberate execution of the documented computational stages.
+The versioned website can be inspected without fitting models. Routine ANN rendering uses saved tuning and final-fitting artifacts; download the 15 verified dependencies from the [E01 release](https://github.com/WevertonGomesCosta/Genomic-Prediction-using-Regularized-Artificial-Neural-Networks/releases/tag/e01-unified-ann) and restore them as described in the README. Full retraining is a separate, computationally intensive task. The search space was developed retrospectively on these data and partitions; the reported outer performance is not independent validation of that development process.
 
 See the repository [README](https://github.com/WevertonGomesCosta/Genomic-Prediction-using-Regularized-Artificial-Neural-Networks#readme), [data documentation](https://github.com/WevertonGomesCosta/Genomic-Prediction-using-Regularized-Artificial-Neural-Networks/blob/main/data/README.md) and [output documentation](https://github.com/WevertonGomesCosta/Genomic-Prediction-using-Regularized-Artificial-Neural-Networks/blob/main/output/README.md) for the source files, derived objects and reproducibility information.
 
@@ -143,8 +147,9 @@ Leia cada sequência na ordem apresentada: os módulos de preparação e valida�
 1. [M01 — Preparação dos dados](simulated_data_audit.html) — fenótipos, valores genéticos verdadeiros, genótipos, mapas genéticos, QTL e cenários de simulação.
 2. [M02 — Pré-validação](simulated_data_validation.html) — folds externos compartilhados e partições internas aninhadas.
 3. [M03 — GBLUP](simulated_data_gblup.html) — estruturas genômicas aditiva, de dominância e epistática e predição fora da amostra.
-4. [M04 — ANN regularizadas](simulated_data_ann.html) — arquitetura das redes, seleção de hiperparâmetros, duração do treinamento e predição fora da amostra.
-5. [M05 — Comparação dos modelos](simulated_data_comparison.html) — avaliação dos valores genéticos verdadeiros e dos fenótipos simulados por cenário.
+4. [M04 — Tuning das ANN](simulated_data_ann_tuning.html) — busca interna unificada e configurações selecionadas.
+5. [M04 — ANN regularizadas](simulated_data_ann.html) — seleção de épocas, ajustes persistidos e predições fora da amostra.
+6. [M05 — Comparação dos modelos](simulated_data_comparison.html) — avaliação dos valores genéticos verdadeiros e dos fenótipos simulados por cenário.
 
 #### Dados reais
 
@@ -152,8 +157,9 @@ Leia cada sequência na ordem apresentada: os módulos de preparação e valida�
 2. [R02 — Preparação dos dados](real_data_audit.html) — integração com `geno_real.rds`, alinhamento e controle de qualidade dos marcadores.
 3. [R03 — Pré-validação](real_data_validation.html) — partições externas e internas compartilhadas.
 4. [R04A — GBLUP](real_data_gblup.html) — três estruturas de covariância genômica, predições e diagnósticos.
-5. [R04B — ANN regularizadas](real_data_ann.html) — seleção aninhada de hiperparâmetros, duração do treinamento, ajuste e predição.
-6. [R05 — Comparação dos modelos](real_data_comparison.html) — desempenho preditivo, contrastes pareados, classificações individuais e concordância entre modelos.
+5. [R04B — Tuning das ANN](real_data_ann_tuning.html) — busca interna unificada e configurações selecionadas.
+6. [R04B — ANN regularizadas](real_data_ann.html) — seleção de épocas, ajustes persistidos e predições fora da amostra.
+7. [R05 — Comparação dos modelos](real_data_comparison.html) — desempenho preditivo, contrastes pareados, classificações individuais e concordância entre modelos.
 
 ### Escopo da validação e avaliação
 
@@ -165,6 +171,6 @@ Pearson, Spearman, RMSE e MAE são as métricas principais; o viés das prediç�
 
 ### Reprodutibilidade e informações do projeto
 
-O website versionado em `docs/` pode ser inspecionado sem repetir os ajustes computacionalmente intensivos. O código metodológico está disponível nas páginas analíticas; a reconstrução completa exige os dados canônicos, o ambiente R registrado e a execução deliberada das etapas computacionais documentadas.
+O website versionado pode ser consultado sem ajustar modelos. A renderização habitual das ANN utiliza os artefatos de tuning e ajustes finais persistidos; baixe as 15 dependências verificadas na [versão E01](https://github.com/WevertonGomesCosta/Genomic-Prediction-using-Regularized-Artificial-Neural-Networks/releases/tag/e01-unified-ann) e restaure-as conforme o README. O retreinamento integral é uma tarefa separada e computacionalmente intensiva. O domínio foi desenvolvido retrospectivamente com estes dados e partições; o desempenho externo não é uma validação independente desse desenvolvimento.
 
 Consulte o [README](https://github.com/WevertonGomesCosta/Genomic-Prediction-using-Regularized-Artificial-Neural-Networks#readme), a [documentação dos dados](https://github.com/WevertonGomesCosta/Genomic-Prediction-using-Regularized-Artificial-Neural-Networks/blob/main/data/README.md) e a [documentação dos resultados](https://github.com/WevertonGomesCosta/Genomic-Prediction-using-Regularized-Artificial-Neural-Networks/blob/main/output/README.md) para informações sobre arquivos-fonte, objetos derivados e reprodutibilidade.

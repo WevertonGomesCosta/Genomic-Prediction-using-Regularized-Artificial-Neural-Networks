@@ -44,7 +44,7 @@ All four ANN configurations use early stopping to select training duration, whic
 
 ### Model selection and evaluation metrics
 
-ANN hyperparameters are selected by mean RMSE across inner assessment folds, with mean Pearson correlation used to resolve performance ties.
+ANN hyperparameters are selected independently for each variant and outer task from the unified set of evaluated candidates, minimizing mean inner RMSE with mean Pearson as the first tie-breaker. The computationally intensive tuning is documented separately from final fitting; outer performance is not used to select a configuration.
 
 Predictive performance is evaluated using Pearson and Spearman correlations, RMSE, and MAE. Prediction bias and calibration slope are complementary measures. The real-data comparison also evaluates matched ANN–GBLUP contrasts, global Spearman correlation and absolute rank errors after averaging repeated out-of-fold (OOF) predictions, recovery of the highest 20% of BLUPs, exact agreement and mean absolute difference between predicted quintiles, and linearly weighted Cohen's kappa between models.
 
@@ -57,8 +57,9 @@ Analyses are conducted using simulated genomic data and real phenotypic and geno
 1. [M01 — Data preprocessing](analysis/simulated_data_audit.Rmd): preparation of phenotypes, genotypes, genetic maps, QTL information, and simulation scenarios.
 2. [M02 — Pre-validation](analysis/simulated_data_validation.Rmd): repeated outer cross-validation and inner partitions for ANN hyperparameter selection.
 3. [M03 — GBLUP](analysis/simulated_data_gblup.Rmd): additive, dominance and additive-by-additive epistatic models.
-4. [M04 — Regularized ANN](analysis/simulated_data_ann.Rmd): network tuning, training duration and held-out prediction.
-5. [M05 — Model comparison](analysis/simulated_data_comparison.Rmd): scenario-specific performance against true genetic values and simulated phenotypes.
+4. [M04 — ANN hyperparameter tuning](analysis/simulated_data_ann_tuning.Rmd): unified internal assessment and selection.
+5. [M04 — Regularized ANN](analysis/simulated_data_ann.Rmd): final epochs, saved fits and held-out predictions.
+6. [M05 — Model comparison](analysis/simulated_data_comparison.Rmd): scenario-specific performance against true genetic values and simulated phenotypes.
 
 Known true genetic values provide an independent target for predictive assessment and are not used for model fitting or selection.
 
@@ -68,8 +69,9 @@ Known true genetic values provide an independent target for predictive assessmen
 2. [R02 — Data preprocessing](analysis/real_data_audit.Rmd): integration of BLUPs with the `geno_real.rds` genotype data, correspondence among individuals, and marker quality control.
 3. [R03 — Pre-validation](analysis/real_data_validation.Rmd): shared outer and inner cross-validation partitions.
 4. [R04A — GBLUP](analysis/real_data_gblup.Rmd): three genomic covariance structures and held-out prediction.
-5. [R04B — Regularized ANN](analysis/real_data_ann.Rmd): nested tuning, training duration and held-out prediction.
-6. [R05 — Model comparison](analysis/real_data_comparison.Rmd): predictive performance, matched contrasts, individual rankings and model agreement.
+5. [R04B — ANN hyperparameter tuning](analysis/real_data_ann_tuning.Rmd): unified internal assessment and selection.
+6. [R04B — Regularized ANN](analysis/real_data_ann.Rmd): final epochs, saved fits and held-out predictions.
+7. [R05 — Model comparison](analysis/real_data_comparison.Rmd): predictive performance, matched contrasts, individual rankings and model agreement.
 
 All genomic prediction models are evaluated using the same validation partitions within each dataset.
 
@@ -87,9 +89,9 @@ The [About](https://wevertongomescosta.github.io/Genomic-Prediction-using-Regula
 
 ### Main scientific findings
 
-- In the six simulated genetic scenarios, GBLUP models lead the four primary metrics against known true genetic values. GBLUP-ADE leads in C1 and C2, while GBLUP-AD leads most criteria from C3 to C6.
-- For the three real coffee traits, GBLUP-A has the highest mean Pearson and Spearman correlations on common finite outer splits and the smallest mean RMSE. The ranking and upper-group recovery criteria after averaging repeated out-of-fold predictions instead favor ANN configurations for BM and LP.
-- The benefits of explicit L1 and L2 weight penalties depend on the scenario, trait and evaluation criterion. No single ANN configuration is consistently best. The comparison is conditional on the shared architecture and learning-rate selection procedure and early stopping in all ANN variants.
+- GBLUP leads the four primary genetic-value metrics in all six simulated scenarios; ANN-L2 has the largest mean phenotype Spearman in C3 (a small descriptive difference).
+- GBLUP-A leads the mean common-split Pearson, Spearman and RMSE in all three real traits. ANN-L1 has the lowest LP MAE. ANN-L1 recovers 23/39 highest Cer BLUPs, ANN-0 leads BM global rank correlation, and ANN-L2 recovers 14/39 highest LP BLUPs.
+- Regularization benefits depend on the group and criterion; architecture and learning rate are tuned independently for each variant. The expanded candidate domain was developed retrospectively on the same data and outer partitions, so these results are not independent validation of the development process.
 
 These descriptive findings distinguish genetic-signal recovery, prediction of observed targets, prediction error, calibration, individual ordering and agreement between models. They do not establish universal model superiority, isolated causal effects of regularization or realized genetic gain.
 
@@ -132,13 +134,13 @@ a new model fit. Machine-readable summaries are documented in
 
 #### Reproduce downstream analyses from persisted objects
 
-The repository includes the prepared datasets, fixed cross-validation
-designs, phenotypic BLUPs, ANN tuning records, fitting results, held-out
-predictions and real-data individual rankings. With a compatible R
-environment, these objects support downstream analyses without
-reconstructing their upstream inputs. The comparison modules M05 and R05
-read saved results and predictions; R05 additionally reads the saved
-rankings and validation design. They do not refit the models.
+The prepared datasets, fixed cross-validation designs, phenotypic BLUPs, final ANN/GBLUP results, predictions and rankings are versioned. M05 and R05 read the canonical final RDS files without another fit. To render the four ANN tutorials, download `E01_ANN_dependencies.zip` from the [E01 release](https://github.com/WevertonGomesCosta/Genomic-Prediction-using-Regularized-Artificial-Neural-Networks/releases/tag/e01-unified-ann) and run from the repository root:
+
+```bash
+python reproducibility/E01/restore_dependencies.py /path/to/E01_ANN_dependencies.zip
+```
+
+This restores the 15 frozen files with SHA-256 verification and refuses to overwrite divergent local files. See [the E01 scientific record](reproducibility/E01/README.md) and [output documentation](output/README.md). The release also contains the historical scientific record; experimental checkpoints and logs are not distributed with the tutorial.
 
 #### Prepare the computational environment
 
@@ -185,28 +187,18 @@ analytical sequence above. The two workflows are independent.
 | Data preparation | M01: prepare and save the common dataset | R02: integrate genotypes and BLUPs, apply marker QC and save the common dataset |
 | Validation design | M02: construct and export partitions | R03: construct and save partitions |
 | GBLUP | M03: construct kernels, fit and save results | R04A: construct kernels, fit and save results |
-| ANN | M04: tune, select epochs, fit and save results | R04B: tune, select epochs, fit and save results |
+| ANN tuning | M04 tuning: evaluate and select candidates | R04B tuning: evaluate and select candidates |
+| ANN final fitting | M04 ANN: select epochs, fit and predict | R04B ANN: select epochs, fit and predict |
 | Comparison | M05: compare persisted results | R05: compare persisted results and rankings |
 
 M01 and M02 have disabled persistence blocks that must be deliberately
 executed when recreating their saved objects. M03 and R04A have disabled
 kernel, fitting and export blocks. R01–R03 execute their respective
 preparation stages. The comparison modules document their optional
-exports.
+preparation stages. Both comparison modules refresh their canonical summaries during routine rendering.
+The ANN tutorials now separate the tuning stage from final fitting. Restore the release dependencies first. Routine rendering loads the archived internal assessments and final predictions, not the old sequential tuning results. Training chunks use `eval=FALSE` and explicit replay guards; they document individual fit reproduction, not an automatic end-to-end reconstruction of all experiment archives. Full retraining would require deliberate execution and consolidation of those results. M03 retains its documented `GBLUP_WORKERS` control. No retraining is required to reproduce the published comparison.
 
-M04 uses `RUN_ANN_TUNING` and `RUN_ANN` (default `0`; `1` enables the
-respective tuning or final-fitting stages). Complete tuning before final
-fitting; `ANN_FORCE` defaults to `0` and controls forced reexecution.
-M03 provides `GBLUP_WORKERS` for worker selection. M04 and R04B provide
-`ANN_WORKERS`, `ANN_DEVICE` and `ANN_FORCE` for execution settings,
-but R04B uses explicit `eval=FALSE` training and export blocks rather
-than the M04 execution switches. Follow each module's documented
-execution mechanism and choose resources appropriate to the machine.
-
-Execute the computational and persistence blocks for each stage in
-dependency order, using the execution settings described in its tutorial.
-The [output documentation](output/README.md) identifies the saved
-objects used in subsequent stages.
+The [output documentation](output/README.md) identifies the saved objects used in subsequent stages.
 
 ### Citation and license
 
@@ -250,7 +242,7 @@ As quatro configurações ANN utilizam early stopping para selecionar a duraçã
 
 ### Seleção dos modelos e métricas de avaliação
 
-A seleção dos hiperparâmetros das ANN utiliza o RMSE médio nas partições internas de avaliação como critério principal e a correlação média de Pearson para desempate.
+Os hiperparâmetros das ANN são selecionados independentemente por variante e tarefa externa a partir da união dos candidatos avaliados, minimizando o RMSE interno médio com Pearson médio como primeiro desempate. O tuning computacionalmente intensivo é documentado separadamente dos ajustes finais; o desempenho externo não seleciona configurações.
 
 O desempenho preditivo é avaliado pelas correlações de Pearson e Spearman, RMSE e MAE. O viés das predições e a inclinação de calibração complementam essas medidas. A comparação dos dados reais também avalia contrastes pareados ANN–GBLUP, correlação global de Spearman e erros absolutos de classificação após a média das predições repetidas fora do fold (OOF), recuperação dos 20% maiores BLUPs, concordância exata e diferença absoluta média entre quintis preditos e kappa de Cohen com ponderação linear entre modelos.
 
@@ -263,8 +255,9 @@ As análises utilizam dados genômicos simulados e dados fenotípicos e genômic
 1. [M01 — Pré-processamento dos dados](analysis/simulated_data_audit.Rmd): preparação dos fenótipos, genótipos, mapas genéticos, informações de QTL e cenários de simulação.
 2. [M02 — Pré-validação](analysis/simulated_data_validation.Rmd): validação cruzada externa repetida e partições internas para seleção dos hiperparâmetros das ANN.
 3. [M03 — GBLUP](analysis/simulated_data_gblup.Rmd): modelos aditivo, de dominância e epistático aditivo por aditivo.
-4. [M04 — ANN regularizadas](analysis/simulated_data_ann.Rmd): seleção de hiperparâmetros, duração do treinamento e predição fora da amostra.
-5. [M05 — Comparação dos modelos](analysis/simulated_data_comparison.Rmd): desempenho por cenário em relação aos valores genéticos verdadeiros e fenótipos simulados.
+4. [M04 — Tuning das ANN](analysis/simulated_data_ann_tuning.Rmd): avaliação interna unificada e seleção.
+5. [M04 — ANN regularizadas](analysis/simulated_data_ann.Rmd): épocas finais, ajustes persistidos e predições fora da amostra.
+6. [M05 — Comparação dos modelos](analysis/simulated_data_comparison.Rmd): desempenho por cenário em relação aos valores genéticos verdadeiros e fenótipos simulados.
 
 Os valores genéticos verdadeiros são utilizados como referência independente na avaliação preditiva, sem participação no ajuste ou na seleção dos modelos.
 
@@ -274,8 +267,9 @@ Os valores genéticos verdadeiros são utilizados como referência independente 
 2. [R02 — Pré-processamento dos dados](analysis/real_data_audit.Rmd): integração dos BLUPs ao conjunto genotípico `geno_real.rds`, correspondência entre indivíduos e controle de qualidade dos marcadores.
 3. [R03 — Pré-validação](analysis/real_data_validation.Rmd): partições externas e internas compartilhadas de validação cruzada.
 4. [R04A — GBLUP](analysis/real_data_gblup.Rmd): três estruturas de covariância genômica e predição fora da amostra.
-5. [R04B — ANN regularizadas](analysis/real_data_ann.Rmd): seleção aninhada de hiperparâmetros, duração do treinamento e predição fora da amostra.
-6. [R05 — Comparação dos modelos](analysis/real_data_comparison.Rmd): desempenho preditivo, contrastes pareados, classificações individuais e concordância entre modelos.
+5. [R04B — Tuning das ANN](analysis/real_data_ann_tuning.Rmd): avaliação interna unificada e seleção.
+6. [R04B — ANN regularizadas](analysis/real_data_ann.Rmd): épocas finais, ajustes persistidos e predições fora da amostra.
+7. [R05 — Comparação dos modelos](analysis/real_data_comparison.Rmd): desempenho preditivo, contrastes pareados, classificações individuais e concordância entre modelos.
 
 Todos os métodos são avaliados nas mesmas partições de validação dentro de cada conjunto de dados.
 
@@ -293,9 +287,9 @@ A página [Sobre](https://wevertongomescosta.github.io/Genomic-Prediction-using-
 
 ### Principais resultados científicos
 
-- Nos seis cenários genéticos simulados, os modelos GBLUP lideram as quatro métricas principais em relação aos valores genéticos verdadeiros. O GBLUP-ADE lidera em C1 e C2, enquanto o GBLUP-AD lidera a maioria dos critérios de C3 a C6.
-- Para as três características reais do cafeeiro, o GBLUP-A apresenta as maiores correlações médias de Pearson e Spearman nas partições externas finitas comuns e o menor RMSE médio. Já os critérios de classificação e recuperação do grupo superior após a média das predições repetidas fora do fold favorecem configurações ANN para BM e LP.
-- Os benefícios das penalizações explícitas L1 e L2 dos pesos dependem do cenário, da característica e do critério de avaliação. Nenhuma configuração ANN é consistentemente a melhor. A comparação está condicionada ao procedimento compartilhado de seleção da arquitetura e da taxa de aprendizado e ao early stopping em todas as variantes ANN.
+- Os GBLUPs lideram as quatro métricas principais dos valores genéticos nos seis cenários; a ANN-L2 apresenta o maior Spearman fenotípico médio em C3 (pequena diferença descritiva).
+- O GBLUP-A lidera Pearson e Spearman médios nos folds comuns e RMSE médio nas três características reais. A ANN-L1 apresenta o menor MAE em LP. A ANN-L1 recupera 23/39 maiores BLUPs de Cer, a ANN-0 lidera a correlação global de classificação em BM e a ANN-L2 recupera 14/39 maiores BLUPs de LP.
+- Os benefícios da regularização dependem do grupo e critério; arquitetura e taxa de aprendizado são selecionadas independentemente por variante. O domínio ampliado foi desenvolvido retrospectivamente com os mesmos dados e partições externas; esses resultados não constituem uma validação independente do desenvolvimento.
 
 Esses resultados descritivos distinguem a recuperação do sinal genético, a predição dos alvos observados, o erro de predição, a calibração, a ordenação individual e a concordância entre modelos. Não estabelecem superioridade universal de modelos, efeitos causais isolados da regularização ou ganho genético realizado.
 
@@ -339,14 +333,13 @@ estão documentados em [output/README.md](output/README.md).
 
 #### Reproduzir análises posteriores a partir dos objetos persistidos
 
-O repositório inclui os dados preparados, os desenhos fixos de validação
-cruzada, os BLUPs fenotípicos, os registros de tuning das ANN, os
-resultados dos ajustes, as predições fora do fold e as classificações
-individuais dos dados reais. Com um ambiente R compatível, esses objetos
-permitem executar etapas posteriores sem reconstruir suas entradas.
-Os módulos comparativos M05 e R05 leem resultados e predições salvos;
-R05 também lê as classificações e o desenho de validação persistidos.
-Não realizam novos ajustes dos modelos.
+Os dados preparados, desenhos fixos, BLUPs fenotípicos, resultados finais ANN/GBLUP, predições e classificações estão versionados. M05 e R05 leem os RDS finais canônicos sem novos ajustes. Para renderizar os quatro tutoriais ANN, baixe `E01_ANN_dependencies.zip` na [versão E01](https://github.com/WevertonGomesCosta/Genomic-Prediction-using-Regularized-Artificial-Neural-Networks/releases/tag/e01-unified-ann) e execute a partir da raiz:
+
+```bash
+python reproducibility/E01/restore_dependencies.py /caminho/E01_ANN_dependencies.zip
+```
+
+Os 15 arquivos congelados são restaurados mediante verificação SHA-256, sem sobrescrever arquivos locais divergentes. Consulte o [registro científico E01](reproducibility/E01/README.md) e a [documentação dos resultados](output/README.md). A versão também contém o registro científico histórico; checkpoints e logs experimentais não integram a distribuição do tutorial.
 
 #### Preparar o ambiente computacional
 
@@ -393,29 +386,18 @@ analítica apresentada acima. Os dois fluxos são independentes.
 | Preparação | M01: preparar e salvar os dados comuns | R02: integrar genótipos e BLUPs, aplicar controle de qualidade dos marcadores e salvar os dados comuns |
 | Desenho de validação | M02: construir e exportar as partições | R03: construir e salvar as partições |
 | GBLUP | M03: construir kernels, ajustar e salvar resultados | R04A: construir kernels, ajustar e salvar resultados |
-| ANN | M04: selecionar hiperparâmetros e épocas, ajustar e salvar resultados | R04B: selecionar hiperparâmetros e épocas, ajustar e salvar resultados |
+| Tuning ANN | M04 tuning: avaliar e selecionar candidatos | R04B tuning: avaliar e selecionar candidatos |
+| Ajuste final ANN | M04 ANN: selecionar épocas, ajustar e predizer | R04B ANN: selecionar épocas, ajustar e predizer |
 | Comparação | M05: comparar os resultados persistidos | R05: comparar os resultados e classificações persistidos |
 
 M01 e M02 possuem blocos de persistência desativados que devem ser
 executados deliberadamente para recriar seus objetos salvos. M03 e R04A
 possuem blocos desativados de construção de kernels, ajuste e exportação.
 R01–R03 executam suas respectivas etapas de preparação. Os módulos
-comparativos documentam suas exportações opcionais.
+executam suas respectivas etapas de preparação. Ambos os módulos de comparação atualizam seus resumos canônicos durante a renderização habitual.
+Os tutoriais ANN agora separam tuning e ajuste final. Restaure primeiro as dependências da versão. A renderização habitual carrega as avaliações internas e predições finais arquivadas, não os resultados do tuning sequencial antigo. Os chunks de treinamento utilizam `eval=FALSE` e proteções explícitas de execução; documentam a reprodução de ajustes individuais, não a reconstrução automática de todos os arquivos do experimento. O retreinamento integral exigiria execução deliberada e consolidação dos resultados. M03 mantém o controle `GBLUP_WORKERS` documentado. Não é necessário retreinar para reproduzir a comparação publicada.
 
-M04 utiliza `RUN_ANN_TUNING` e `RUN_ANN` (padrão `0`; `1` habilita
-a respectiva etapa de tuning ou ajuste final). Conclua o tuning antes
-do ajuste final; `ANN_FORCE` tem padrão `0` e controla a reexecução
-forçada. M03 disponibiliza `GBLUP_WORKERS` para seleção do número de
-processos. M04 e R04B disponibilizam `ANN_WORKERS`, `ANN_DEVICE` e
-`ANN_FORCE` para configurações de execução, mas R04B utiliza blocos
-explícitos com `eval=FALSE` para treinamento e exportação, em vez dos
-controles de execução de M04. Siga o mecanismo documentado em cada
-módulo e escolha recursos apropriados à máquina.
-
-Execute os blocos computacionais e de persistência de cada etapa na
-ordem das dependências, utilizando as configurações de execução
-descritas em seu tutorial. A [documentação dos resultados](output/README.md)
-identifica os objetos salvos utilizados nas etapas posteriores.
+A [documentação dos resultados](output/README.md) identifica os objetos salvos utilizados nas etapas posteriores.
 
 ### Citação e licença
 
