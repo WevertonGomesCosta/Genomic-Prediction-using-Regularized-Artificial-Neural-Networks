@@ -1504,10 +1504,10 @@ repetitions.
 
 ### 10.2 Individual ranking and rank errors
 
-Observed and mean predicted BLUPs are ranked separately in decreasing
-order within each trait and variant. Rank 1 corresponds to the largest
-value. Ties receive their average rank through
-`ties.method = "average"`.
+Observed and mean predicted BLUPs are ranked separately within each trait
+and variant: increasing for Cer and BM and decreasing for LP. Rank 1
+corresponds to the most desirable value under the specified objective.
+Ties receive their average rank through `ties.method = "average"`.
 
 Let \(R_i\) and \(\widehat R_i\) denote the observed and predicted
 ranks. The signed rank difference and absolute rank error are
@@ -1525,7 +1525,7 @@ Global ranking Spearman is calculated over the 195 observed and
 predicted ranks. It is not the mean of the 25 split-level Spearman
 correlations of Section 9, each computed on 39 individuals.
 
-### 10.3 Upper-20% agreement
+### 10.3 Selection-oriented top-20% agreement
 
 The fixed selection intensity is 20% of the 195 individuals:
 
@@ -1533,7 +1533,7 @@ $$
 n_s=\lceil 0.20\times195\rceil=39.
 $$
 
-Let \(S_o\) and \(S_p\) be the sets containing the 39 largest
+Let \(S_o\) and \(S_p\) be the sets containing the 39 most desirable
 observed and mean predicted BLUPs, respectively. Their agreement is
 
 $$
@@ -1542,30 +1542,29 @@ $$
 \operatorname{Overlap}_{\mathrm{rate}}=\frac{|S_o\cap S_p|}{39}.
 $$
 
-The overlap rate is the fraction of the observed upper group
-recovered by the predicted upper group. It is neither a correlation
+The overlap rate is the fraction of the observed selected group
+recovered by the predicted selected group. It is neither a correlation
 nor a chance-corrected index or an estimate of genetic gain.
 The individual ID is the deterministic secondary ordering criterion
-when selecting the upper groups, so both groups contain exactly
+when selecting the groups, so both groups contain exactly
 39 individuals even if values are tied at the cutoff. This rule
 does not alter the average ranks used for rank errors and global
 Spearman correlation.
 
-The original analysis ranks all traits in descending order. The
-upper group therefore denotes individuals with the largest BLUPs,
-not necessarily those most biologically desirable under every
-breeding objective. A trait for which lower values are desirable
-would require a different selection direction; the stored groups
-are not redefined here.
+Lower scores are favorable for Cer and BM. Higher LP values are
+retained as the provisional production-related selection objective;
+the exact experimental definition and unit of LP remain to be confirmed.
 
-The following code constructs the original individual ranking and
+The following code constructs the selection-oriented individual ranking and
 summary from the held-out predictions, retaining the individual
-identifiers, signed and absolute rank errors and upper-group
+identifiers, signed and absolute rank errors and selected-group
 membership.
 
 ```{r individual-ranking}
 # Average each individual's five OOF predictions before ranking.
 TOP20_N <- ceiling(0.20 * nrow(geno))
+# A positive sign orders smaller values first; a negative sign orders larger values first.
+selection_direction <- c(Cer = 1, BM = 1, LP = -1)
 
 individual_ranking <- data.frame(Model = character(0), Trait = character(0), ID = character(0),
   Observed_BLUP = numeric(0),
@@ -1621,16 +1620,17 @@ for (model_name in MODEL_LEVELS) {
       ))
     }
 
-    ranking_group$Observed_Rank <- rank(-ranking_group$Observed_BLUP, ties.method = "average")
-
-    ranking_group$Predicted_Rank <- rank(-ranking_group$Predicted_BLUP, ties.method = "average")
+    # Use the same selection direction for observed and predicted BLUPs.
+    direction <- selection_direction[[trait]]
+    ranking_group$Observed_Rank <- rank(direction * ranking_group$Observed_BLUP, ties.method = "average")
+    ranking_group$Predicted_Rank <- rank(direction * ranking_group$Predicted_BLUP, ties.method = "average")
 
     ranking_group$Rank_Difference <- ranking_group$Predicted_Rank - ranking_group$Observed_Rank
 
     ranking_group$Absolute_Rank_Error <- abs(ranking_group$Rank_Difference)
 
-    observed_order <- order(-ranking_group$Observed_BLUP, ranking_group$ID)
-
+    observed_order <- order(direction * ranking_group$Observed_BLUP, ranking_group$ID)
+    predicted_order <- order(direction * ranking_group$Predicted_BLUP, ranking_group$ID)
     predicted_order <- order(-ranking_group$Predicted_BLUP, ranking_group$ID)
 
     ranking_group$Observed_Top20 <- FALSE
@@ -1676,7 +1676,7 @@ knitr::kable(ranking_summary, format = "html", digits = 4,
 ### 10.4 Interpretation of the ranking summary
 
 The following descriptive table identifies the largest global Spearman and
-upper-group overlap within each trait. All tied variants are retained. This
+selected-group overlap within each trait. All tied variants are retained. This
 comparison is not used to select a model or change the tuning configurations.
 
 ```{r ranking-interpretation}
@@ -1694,9 +1694,9 @@ knitr::kable(rank_description, format = "html", digits = 4, row.names = FALSE,
 ```
 
 Mean split-level Spearman and global OOF ranking Spearman summarize different
-units of evaluation. Upper-group overlap can favor a different variant from
+units of evaluation. Selected-group overlap can favor a different variant from
 the one with the largest population-wide rank association. Neither these
-comparisons nor the descending ranking rule establish realized breeding gain.
+comparisons nor the selection-oriented ranking rule establish realized breeding gain.
 
 ## 11. Predictive figures
 
