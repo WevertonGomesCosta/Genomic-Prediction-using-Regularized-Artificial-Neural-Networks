@@ -264,13 +264,14 @@ selection criterion.
 
 ```{r selected-hyperparameters}
 dataset <- "simulated"
-unified_dir <- "output/ann_improvement/E01_joint_tuning/E01H_unified_tuning"
-tuning_dir <- file.path(unified_dir, "tutorial_tuning", dataset)
-evaluation_dir <- file.path(unified_dir, "evaluation")
-ann_stage <- file.path(unified_dir, "tutorial_ann", dataset)
+shared_tuning_dir <- "output/ann/tuning"
+tuning_dir <- file.path("output", dataset, "ann", "tuning")
+evaluation_dir <- "output/ann/final"
+ann_stage <- file.path(".local", "ann", dataset)
+figure_dir <- file.path("output", dataset, "ann", "figures")
 selected_configurations <- readRDS(file.path(tuning_dir, "selected_configurations.rds"))
 tuning_meta <- readRDS(file.path(tuning_dir, "run_metadata.rds"))
-selection_sha256 <- digest::digest(file.path(unified_dir, "selected_configurations.csv"),
+selection_sha256 <- digest::digest(file.path(shared_tuning_dir, "selected_configurations.csv"),
                                   algo = "sha256", file = TRUE, serialize = FALSE)
 stopifnot(identical(selection_sha256, "6753d5f85143767a28df18ed0dd19cd36a09a2f10d33658b24fdda68cda7857a"),
           identical(tuning_meta$selection_sha256, selection_sha256),
@@ -279,7 +280,7 @@ stopifnot(identical(selection_sha256, "6753d5f85143767a28df18ed0dd19cd36a09a2f10
           all(selected_configurations$Dataset == dataset),
           !anyDuplicated(selected_configurations[, c("TaskID", "Model")]))
 # Match the selected RDS to the frozen CSV on the complete scientific key.
-frozen <- read.csv(file.path(unified_dir, "selected_configurations.csv"),
+frozen <- read.csv(file.path(shared_tuning_dir, "selected_configurations.csv"),
                    colClasses = c(Architecture = "character"),
                    na.strings = c("NA", "NaN", ""))
 frozen <- frozen[frozen$Dataset == dataset, , drop = FALSE]
@@ -838,7 +839,7 @@ archived_predictions <- read.csv(file.path(evaluation_dir, "ann_predictions.csv"
 archived_epochs <- read.csv(file.path(evaluation_dir, "epoch_selection.csv"),
                              na.strings = c("NA", "NaN", ""))
 # Retrieve the same prediction values used to calculate the approved metrics.
-unique_predictions <- read.csv(file.path(dirname(unified_dir), "E01F_final", "outer_predictions_unique.csv"),
+unique_predictions <- read.csv(file.path(evaluation_dir, "outer_predictions_unique.csv"),
                                colClasses = "character", na.strings = NULL)
 archived_metrics <- read.csv(file.path(evaluation_dir, "external_metrics.csv"),
                              na.strings = c("NA", "NaN", ""))
@@ -1148,7 +1149,7 @@ individuals used for model fitting, so the 25 values are **not treated as 25
 statistically independent replicates or as inferential uncertainty**.
 
 ```{r create-figure-directory, include=FALSE}
-dir.create(file.path(ann_stage, "figures"), recursive = TRUE, showWarnings = FALSE)
+dir.create(figure_dir, recursive = TRUE, showWarnings = FALSE)
 ```
 
 ```{r genetic-correlation-figure, fig.cap="Held-out true genetic-value Pearson correlation for the four ANN variants across the 25 outer splits in each scenario. White diamonds indicate model means within scenario."}
@@ -1203,7 +1204,7 @@ print(p_ann_correlation)
 
 ```{r save-ann-correlation-tiff, eval=TRUE, include=FALSE}
 ggsave(
-  "output/ann_improvement/E01_joint_tuning/E01H_unified_tuning/tutorial_ann/simulated/figures/ann_genetic_correlation_by_model.tiff",
+  file.path(figure_dir, "ann_genetic_correlation_by_model.tiff"),
   plot = p_ann_correlation,
   device = "tiff",
   width = 11,
@@ -1269,7 +1270,7 @@ print(p_ann_rmse)
 
 ```{r save-ann-rmse-tiff, eval=TRUE, include=FALSE}
 ggsave(
-  "output/ann_improvement/E01_joint_tuning/E01H_unified_tuning/tutorial_ann/simulated/figures/ann_genetic_rmse_by_model.tiff",
+  file.path(figure_dir, "ann_genetic_rmse_by_model.tiff"),
   plot = p_ann_rmse,
   device = "tiff",
   width = 11,
@@ -1293,13 +1294,11 @@ for the model-comparison module.
 
 ## 10. Output artifacts and navigation
 
-The final records are written in the original schema. The integrated
-artifacts are first produced in a separate directory so the historical
-outputs can be preserved until the two documents have both rendered and
-passed the checks. The integration procedure then installs these artifacts
-at the established final-result paths used by the comparison modules. RDS
-files retain full numeric precision and are the inputs for downstream
-comparisons; CSV files are provided for inspection.
+The final records retain the original schema. Routine rendering writes
+reconstructed numerical objects to the ignored `.local/ann/` workspace
+without replacing the versioned final results. The comparison modules read
+the canonical RDS files under `output/`; CSV files support inspection.
+The TIFF exports are written to the dataset-specific ANN figure directory.
 
 ```{r export-final-results}
 final_dir <- file.path(ann_stage, "final")
