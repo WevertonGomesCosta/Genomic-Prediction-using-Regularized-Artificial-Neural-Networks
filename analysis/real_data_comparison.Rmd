@@ -68,7 +68,7 @@ The comparison distinguishes three scientific questions:
   metrics; bias and calibration slope provide complementary information.
 - How do the models differ on matched outer splits?
 - How well do the mean out-of-fold (OOF) predictions recover individual
-  rankings and the upper 20% of the phenotypic BLUP distribution, and
+  rankings and the 20% most desirable phenotypic BLUPs, and
   how similar are the ranking strata produced by different models?
 
 Repeated cross-validation reuses individuals across analysis sets and
@@ -195,6 +195,9 @@ they do not define new model structures.
 ```{r compared-models}
 traits <- c("Cer", "BM", "LP")
 
+# Rank smaller values first for disease/pest incidence and larger values first for LP.
+selection_direction <- c(Cer = 1, BM = 1, LP = -1)
+
 gblup_models <- c("GBLUP_A", "GBLUP_AD", "GBLUP_ADE")
 
 ann_models <- c("ANN_0", "ANN_L1", "ANN_L2", "ANN_L1_L2")
@@ -202,6 +205,38 @@ ann_models <- c("ANN_0", "ANN_L1", "ANN_L2", "ANN_L1_L2")
 model_order <- c(gblup_models, ann_models)
 
 model_labels <- c("GBLUP-A", "GBLUP-AD", "GBLUP-ADE", "ANN-0", "ANN-L1", "ANN-L2", "ANN-L1+L2")
+
+# Verify that R04A and R04B have exported selection-oriented ranks.
+# Do not silently consume the former descending-only ranking files.
+ranking_inputs <- rbind(
+  gblup_ranking[, c("Trait", "Model", "ID", "BLUP", "GEBV",
+                   "BLUP_Rank", "GEBV_Rank", "BLUP_Top20", "GEBV_Top20")],
+  ann_ranking[, c("Trait", "Model", "ID", "BLUP", "GEBV",
+                 "BLUP_Rank", "GEBV_Rank", "BLUP_Top20", "GEBV_Top20")]
+)
+for (trait in traits) {
+  direction <- selection_direction[[trait]]
+  for (model_name in model_order) {
+    z <- ranking_inputs[ranking_inputs$Trait == trait &
+                          ranking_inputs$Model == model_name, , drop = FALSE]
+    if (nrow(z) != 195L || anyNA(z$ID) || anyDuplicated(z$ID) ||
+        !setequal(as.character(z$ID), as.character(comparison_cv$ids)) ||
+        !all(is.finite(z$BLUP)) || !all(is.finite(z$GEBV))) {
+      stop("Invalid individual ranking input: ", trait, " / ", model_name)
+    }
+    observed_selected <- rep(FALSE, nrow(z))
+    predicted_selected <- rep(FALSE, nrow(z))
+    observed_selected[order(direction * z$BLUP, z$ID)[seq_len(39L)]] <- TRUE
+    predicted_selected[order(direction * z$GEBV, z$ID)[seq_len(39L)]] <- TRUE
+    if (!isTRUE(all(z$BLUP_Rank == rank(direction * z$BLUP, ties.method = "average"))) ||
+        !isTRUE(all(z$GEBV_Rank == rank(direction * z$GEBV, ties.method = "average"))) ||
+        !isTRUE(all(z$BLUP_Top20 == observed_selected)) ||
+        !isTRUE(all(z$GEBV_Top20 == predicted_selected))) {
+      stop("Selection direction mismatch: ", trait, " / ", model_name,
+           ". Update the R04A/R04B ranking exports before running R05.")
+    }
+  }
+}
 
 ```
 
@@ -620,10 +655,9 @@ intervals. No \(R^2\) metric is used.
 
 For the individual ranking, the stored OOF predictions are averaged
 over the five repetitions. Global Spearman correlation, absolute
-rank error and recovery of the 39 highest observed BLUPs evaluate
-different aspects of individual ordering. Descending ordering does
-not necessarily correspond to the biologically favorable direction
-for every trait.
+rank error and recovery of the 39 most desirable observed BLUPs evaluate
+different aspects of individual ordering. The direction is increasing for
+Cer and BM and decreasing for LP.
 
 Pairwise linearly weighted Cohen's kappa compares the ordered
 GEBV-ranking strata between two prediction models, rather than
@@ -1736,7 +1770,7 @@ standard deviations, ranks and selection indicators.
 Before selecting the shared columns, examine the stored `N_OOF`
 values and the individual identifiers against the R03 population.
 The expected result is 195 distinct individuals, five predictions
-per individual, and 39 observed and predicted upper-group members
+per individual, and 39 observed and predicted selected-group members
 in every combination.
 
 ```{r ranking-oof-coverage}
@@ -1780,7 +1814,7 @@ knitr::kable(
   kableExtra::scroll_box(width = "100%")
 ```
 
-The shared object combines the original ranking columns without
+The shared object combines the validated ranking columns without
 altering their values or the underlying RDS files.
 
 ```{r combined-ranking}
@@ -1813,8 +1847,9 @@ recalculating their means.
 ### 6.2 Ranking summary
 
 Within each trait-model combination, the observed BLUP and mean
-predicted BLUP are ranked in decreasing order. Rank 1 is the
-largest value, and tied values receive their average rank.
+predicted BLUP are ranked according to the selection objective:
+increasing for Cer and BM and decreasing for LP. Rank 1 represents the
+most desirable value under that objective; tied values receive their average rank.
 Let \(R_i\) and \(\widehat R_i\) be the observed and predicted
 ranks, respectively. Define
 
@@ -1835,10 +1870,10 @@ across the 195 individuals. Global Spearman is
 This is a correlation across the population's individual OOF
 rankings, not the mean of the split-level correlations.
 
-The upper-group size is \(n_s=\lceil0.20\times195\rceil=39\).
-Let \(S_o\) and \(S_p\) be the sets of the 39 highest observed and
-mean predicted BLUPs, respectively. The stored selection indicators
-use decreasing values with individual ID as the deterministic
+The selected-group size is \(n_s=\lceil0.20\times195\rceil=39\).
+Let \(S_o\) and \(S_p\) be the sets of the 39 most desirable observed and
+mean predicted BLUPs, respectively. The selection indicators follow the
+trait-specific direction with individual ID as the deterministic
 secondary ordering criterion. This rule does not change average
 ranks used in rank errors and correlation.
 
@@ -1849,12 +1884,13 @@ p_{\mathrm{overlap}}=\frac{|S_o\cap S_p|}{39}.
 \]
 
 The overlap rate is a recovery fraction, not a correlation,
-chance-corrected index or estimate of genetic gain. The descending
-order is retained for all three traits; the upper group is not
-necessarily the biologically desirable group for every breeding
-objective.
+chance-corrected index or estimate of genetic gain.
 
-The following block summarizes the original individual ranks and
+Lower scores are favorable for Cer and BM. Higher LP values are
+retained as the provisional production-related selection objective;
+the exact experimental definition and unit of LP remain to be confirmed.
+
+The following block summarizes the validated individual ranks and
 selection indicators without redefining them.
 
 ```{r ranking-summary}
@@ -2025,7 +2061,7 @@ write.csv(ranking_winners, RANKING_WINNERS_CSV, row.names = FALSE)
 ```
 
 The ranking-winners table reports the updated numerical leaders and
-upper-group recovery counts, including exact ties. These criteria need
+selected-group recovery counts, including exact ties. These criteria need
 not favor the model with the highest mean split-level association or
 lowest prediction error in Section 4.
 
@@ -2033,7 +2069,7 @@ lowest prediction error in Section 4.
 
 The heatmap reports global Spearman for each of the seven models
 and three traits. The bar chart reports the number of observed
-upper-group individuals recovered by each model, out of 39.
+selected-group individuals recovered by each model, out of 39.
 
 ```{r ranking-spearman-figure, fig.width=10.5, fig.height=5.8, fig.cap="Global Spearman correlation between the BLUP ranking and the GEBV ranking for the seven genomic models.", fig.alt="Annotated seven-model by three-trait Spearman heatmap with a fixed correlation scale from minus one to one."}
 ranking_plot <- ranking_summary
@@ -2090,7 +2126,7 @@ ggsave(
 )
 ```
 
-```{r top20-figure, fig.width=12, fig.height=5.8, fig.alt="Faceted bar chart of recovered individuals out of 39 for seven models and three traits.", fig.cap="BLUP top-20% individuals recovered by the GEBV ranking for each genomic model. Each top-20% set contains exactly 39 individuals."}
+```{r top20-figure, fig.width=12, fig.height=5.8, fig.alt="Faceted bar chart of recovered individuals out of 39 for seven models and three traits.", fig.cap="Recovery of the 20% most desirable phenotypic BLUPs by each genomic model, using lower values for Cer and BM and higher values for LP. Each set contains exactly 39 individuals."}
 top20_plot <- ranking_summary
 
 top20_plot$Model <- factor(top20_plot$Model, levels = model_order, labels = model_labels)
@@ -2108,7 +2144,7 @@ p_top20 <- ggplot(
     breaks = c(0, 10, 20, 30, 39)
   ) + labs(
     x = NULL,
-    y = "BLUP top-20% individuals recovered",
+    y = "Selected BLUP individuals recovered",
     fill = NULL
   ) + theme_gdocs() + theme(legend.position = "none", axis.text.x = element_text(angle = 35, hjust = 1))
 
@@ -2135,7 +2171,7 @@ model. A separate question is whether different genomic models assign the same
 individuals to similar **selection strata** based on their GEBV rankings.
 
 For each trait and model, the intended five strata consist of
-39 individuals each, ordered from the highest to the lowest GEBV:
+39 individuals each, ordered from the most to the least desirable GEBV under the trait-specific objective:
 
 - quintile 1: ranks 1--39;
 - quintile 2: ranks 40--78;
@@ -2152,7 +2188,7 @@ receives progressively smaller weight as the distance between quintiles
 increases. This provides a chance-corrected measure of agreement in selection
 strata rather than a second measure of exact rank-position displacement.
 
-The stored predicted ranks are used to reproduce the original
+The stored selection-oriented predicted ranks define the
 quintile assignments,
 
 \[
@@ -2161,14 +2197,14 @@ Q_i=1+\left\lfloor\frac{\widehat R_i-1}{39}\right\rfloor.
 
 Average ranks can produce unequal groups if a tie crosses a quintile
 boundary. The next block therefore compares rank-based assignments with
-positions obtained by ordering GEBV in decreasing order and ID as the
+positions obtained by ordering GEBV in the trait-specific direction and ID as the
 secondary criterion. The original rank-based definition is retained;
 the diagnostics report whether the two assignments coincide.
 The observed BLUP ranks can contain ties; they are not used to
 construct these GEBV quintiles.
 
 ```{r pairwise-quintile-weighted-kappa}
-# Reproduce the original GEBV quintile assignments.
+# Construct GEBV quintile assignments from selection-oriented ranks.
 all_ranking$GEBV_Quintile <- (
   (
     all_ranking$GEBV_Rank - 1L
@@ -2186,7 +2222,7 @@ for (trait in traits) {
       , drop = FALSE
     ]
     counts <- table(factor(quintile_data$GEBV_Quintile, levels = 1:5))
-    position_order <- order(-quintile_data$GEBV, quintile_data$ID)
+    position_order <- order(selection_direction[[trait]] * quintile_data$GEBV, quintile_data$ID)
     position_quintile <- integer(nrow(quintile_data))
     position_quintile[position_order] <- (seq_len(nrow(quintile_data)) - 1L) %/% 39L + 1L
 
@@ -2213,7 +2249,7 @@ for (trait in traits) {
 
 The table displays the five group sizes, tied predicted rank records,
 disagreements with the position-based allocation and disagreements
-between quintile 1 and the stored predicted upper group.
+between quintile 1 and the stored predicted selected group.
 
 ```{r display-quintile-diagnostics}
 knitr::kable(
@@ -2688,7 +2724,7 @@ for (trait_name in traits) {
     ". Each correlation contrast uses its own matched finite splits.\n\n"))
   cat(sprintf(paste0("After averaging the five OOF predictions per individual, **%s** has the largest global Spearman (%.4f), ",
     "**%s** has the smallest mean absolute rank error (%.2f positions), ",
-    "and **%s** recovers the most observed upper-group individuals (%d of 39).\n\n"),
+    "and **%s** recovers the most observed selected-group individuals (%d of 39).\n\n"),
     r$Best_Ranking_Spearman_Model, r$Best_Ranking_Spearman,
     r$Best_Mean_Rank_Error_Model, r$Best_Mean_Rank_Error,
     r$Best_Top20_Model, r$Best_Top20_Overlap_N))
@@ -2746,7 +2782,7 @@ accurate prediction. The various criteria need not favor the same variant.
 
 The seven procedures share the same outer assessment individuals and observed
 BLUPs. The results above distinguish common-split association and prediction
-error from global individual ordering, upper-group recovery and agreement
+error from global individual ordering, selected-group recovery and agreement
 between model-specific ranking strata. They do not establish universal or
 statistically significant superiority. The expanded candidate domain was
 constructed retrospectively using these datasets; the reused outer partitions
@@ -2760,9 +2796,8 @@ The comparison is against precomputed phenotypic BLUPs rather than known true
 genetic values. Repeated cross-validation reuses individuals, and neither
 split-level variability nor matched differences constitute independent-replicate
 inference. The sample contains 195 individuals and the conclusions are conditional
-on these data and the fitted procedures. Upper-group recovery is based on
-descending BLUPs, not necessarily the favorable selection direction, and is not
-realized genetic gain.
+on these data and the fitted procedures. Selected-group recovery follows the
+specified trait-wise directions and does not represent realized genetic gain.
 
 ## 9. Numerical outputs, figures and navigation
 
@@ -2817,7 +2852,7 @@ LZW compression.
 | real_comparison_mae_by_model_trait.tiff | 12 × 5.8 | MAE |
 | real_comparison_matched_contrasts.tiff | 15 × 12 | Matched mean contrasts |
 | real_comparison_global_ranking_spearman_heatmap.tiff | 10.5 × 5.8 | Global Spearman |
-| real_comparison_top20_overlap.tiff | 12 × 5.8 | Upper-group recovery |
+| real_comparison_top20_overlap.tiff | 12 × 5.8 | Selected-group recovery |
 | real_comparison_pairwise_quintile_weighted_kappa_heatmap.tiff | 13 × 4.75 | Pairwise kappa |
 | real_comparison_blup_vs_gebv_Cer.tiff | 12 × 8.5 | Cer individual predictions |
 | real_comparison_blup_vs_gebv_BM.tiff | 12 × 8.5 | BM individual predictions |
