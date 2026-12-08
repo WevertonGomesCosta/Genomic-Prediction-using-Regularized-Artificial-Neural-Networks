@@ -1102,11 +1102,12 @@ estimated intercept of each fit. It does not average fold-specific ranks
 or use only the genomic component. The five predictions were obtained
 while the corresponding individual was outside the genomic fitting sample.
 
-### 10.2 Ranking and upper-20% agreement
+### 10.2 Selection-oriented ranking and top-20% agreement
 
-The observed and predicted BLUPs are ranked separately in decreasing order
-within each trait-model combination. Rank 1 corresponds to the largest
-value, and tied values receive their average rank through
+Observed and predicted BLUPs are ranked separately within each trait-model
+combination according to the selection objective: increasing for Cer and BM
+and decreasing for LP. Rank 1 corresponds to the most desirable value
+under that objective. Tied values receive their average rank through
 `ties.method = "average"`.
 
 Let $R_i$ be the observed rank and $\widehat R_i$ the predicted rank.
@@ -1116,7 +1117,7 @@ $$
 D_i=\widehat R_i-R_i,\qquad E_i=|D_i|.
 $$
 
-A positive difference places the individual farther down the descending
+A positive difference places the individual farther down the selection-oriented
 predicted ranking than in the observed ranking. The mean and median of
 $E_i$ describe displacement in rank positions across the 195 individuals.
 
@@ -1125,7 +1126,7 @@ observed and predicted ranks. It differs from the mean split-level
 Spearman correlation in Section 9, which summarizes correlations calculated
 separately within the 39 assessment individuals of each split.
 
-Upper-20% agreement compares the sets of 39 individuals with the largest
+Top-20% agreement compares the sets of 39 individuals with the most desirable
 observed and predicted BLUPs. Let $S_o$ and $S_p$ denote those two sets.
 
 $$
@@ -1133,19 +1134,16 @@ $$
 \operatorname{Overlap}_{\mathrm{rate}}=\frac{|S_o\cap S_p|}{39}.
 $$
 
-The rate is the fraction of the observed upper group recovered by the
-predicted upper group, not a correlation or a chance-corrected index.
+The rate is the fraction of the observed selected group recovered by the
+predicted selected group, not a correlation or a chance-corrected index.
 The individual ID is used as a deterministic secondary ordering criterion
-when selecting the upper group, so both sets contain exactly 39 individuals
+when selecting the 20%, so both sets contain exactly 39 individuals
 regardless of ties. This tie-breaking rule does not change the average
 ranks used for rank errors and global Spearman correlation.
 
-The descending order is the same for all traits in the implemented analysis.
-The upper group therefore means the largest BLUPs, not necessarily the most
-biologically desirable individuals. In a breeding objective favoring lower
-trait values, the desirable group would instead be at the lower end. The
-present analysis measures agreement under the original descending rule;
-it does not reverse trait directions or redefine the saved groups.
+Lower scores are favorable for Cer and BM. Higher LP values are
+retained as the provisional production-related selection objective;
+the exact experimental definition and unit of LP remain to be confirmed.
 
 The following code constructs the individual ranking and its summary using
 the persisted held-out predictions.
@@ -1153,6 +1151,8 @@ the persisted held-out predictions.
 ```{r individual-ranking}
 # Each individual has five OOF predictions for every model and trait.
 TOP20_N <- 39L
+# A positive sign orders smaller values first; a negative sign orders larger values first.
+selection_direction <- c(Cer = 1, BM = 1, LP = -1)
 individual_ranking <- data.frame(
   Structure = character(0), Model = character(0), Trait = character(0),
   ID = character(0), Observed_BLUP = numeric(0),
@@ -1195,17 +1195,18 @@ for (structure in c("A", "AD", "ADE")) {
       ))
     }
 
-    # Compare descending rankings and the selected upper 20% of individuals.
-    ranking_group$Observed_Rank <- rank(-ranking_group$Observed_BLUP,
+    # Use the same selection direction for observed and predicted BLUPs.
+    direction <- selection_direction[[trait]]
+    ranking_group$Observed_Rank <- rank(direction * ranking_group$Observed_BLUP,
                                         ties.method = "average")
-    ranking_group$Predicted_Rank <- rank(-ranking_group$Predicted_BLUP,
+    ranking_group$Predicted_Rank <- rank(direction * ranking_group$Predicted_BLUP,
                                          ties.method = "average")
     ranking_group$Rank_Difference <- ranking_group$Predicted_Rank -
       ranking_group$Observed_Rank
     ranking_group$Absolute_Rank_Error <- abs(ranking_group$Rank_Difference)
 
-    observed_order <- order(-ranking_group$Observed_BLUP, ranking_group$ID)
-    predicted_order <- order(-ranking_group$Predicted_BLUP, ranking_group$ID)
+    observed_order <- order(direction * ranking_group$Observed_BLUP, ranking_group$ID)
+    predicted_order <- order(direction * ranking_group$Predicted_BLUP, ranking_group$ID)
     ranking_group$Observed_Top20 <- FALSE
     ranking_group$Predicted_Top20 <- FALSE
     ranking_group$Observed_Top20[observed_order[seq_len(TOP20_N)]] <- TRUE
@@ -1256,16 +1257,15 @@ write.csv(ranking_summary,
 
 ### 10.3 Interpretation of the ranking summary
 
-For Cer, the three models recover 22 of the 39 individuals in the observed
-upper group (56.41%). For BM, A, AD and ADE recover 11, 10 and 9 individuals,
-respectively. For LP, they recover 5, 4 and 4 individuals, respectively.
+The recovery counts in the table refer to the 39 individuals selected
+according to the direction of each trait. For Cer and BM these are the
+individuals with the lowest BLUPs; for LP the highest BLUPs are retained.
 
 These overlap counts measure agreement at a fixed selection intensity.
 They do not establish agreement over the entire population. Global Spearman
 correlation and the mean and median absolute rank errors provide complementary
-information. For BM, for example, AD has a slightly higher global Spearman
-correlation than A, whereas A recovers more individuals in the observed upper
-group. The criteria should therefore be interpreted separately.
+information. Model comparisons should therefore distinguish global ordering
+from recovery of the selected individuals.
 
 The comparisons are descriptive and do not establish statistical differences
 among genomic structures or expected selection gains. The wide summary table
@@ -1674,12 +1674,11 @@ The results in Sections 8 to 11 support the following descriptive conclusions:
   additional genetic components does not consistently improve the evaluated
   predictive metrics.
 - Cer has the highest mean correlations and global ranking agreement among
-  the three traits. All structures recover 22 of the 39 individuals in its
-  observed upper group. The agreement is lower for BM and LP.
+  the three traits. Recovery at the favorable end of each trait is a separate
+  criterion and need not follow that ordering.
 - For BM, AD has a slightly lower mean MAE and a higher global ranking
-  Spearman correlation than A, whereas A recovers more individuals in the
-  observed upper group. Different metrics therefore describe different
-  aspects of predictive performance.
+  Spearman correlation than A. The selection-oriented overlap counts in
+  Section 10 provide complementary information.
 - All 225 fits report convergence, but only 215 satisfy the additional
   final log-likelihood-change check. Five fits contain negative estimated
   variance components and four have constant predictions. These diagnostics
@@ -1692,8 +1691,8 @@ make repeated cross-validation tasks dependent. For LP, correlations and
 calibration slopes are undefined in some splits, so means for different
 structures may summarize different subsets of the common planned partitions.
 The comparisons do not establish statistical superiority, external-population
-performance, or expected genetic gain. The descending rankings identify large
-BLUPs, not necessarily the biologically desirable direction for each trait.
+performance, or expected genetic gain. The rankings represent the specified
+trait-wise selection objectives, not validated responses to selection.
 
 ### 12.2 Numerical outputs and their downstream use
 
@@ -1763,7 +1762,7 @@ The complete numerical inventory is listed below. Paths are relative to
 | `real_gblup_kernel_summary.csv` | Numerical properties of A, D, and E |
 | `real_gblup_numerical_summary.csv` | Model-fitting diagnostics |
 | `real_gblup_performance_summary.csv` | Split-level predictive metric summaries |
-| `real_gblup_ranking_summary.csv` | Global ranking agreement and upper-group overlap |
+| `real_gblup_ranking_summary.csv` | Global ranking agreement and selected-group overlap |
 | `real_gblup_run_metadata.rds` | Fitting settings, software and execution metadata |
 
 CSV files allow inspection of the numerical records, while RDS files retain
