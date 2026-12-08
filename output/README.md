@@ -13,6 +13,9 @@ requiring another model fit.
 
 ```text
 output/
+├── ann/
+│   ├── tuning/
+│   └── final/
 ├── simulated/
 │   ├── audit/
 │   │   └── figures/
@@ -81,7 +84,7 @@ CSV exports of the model results and predictions are also documented in M03.
 
 ### ANN tuning and final fitting
 
-[M04 tuning](../analysis/simulated_data_ann_tuning.Rmd) uses the unified candidate set and exports its selected configurations independently of [M04 ANN](../analysis/simulated_data_ann.Rmd). The old `simulated/ann/tuning/` files are preserved as historical sequential-search artifacts; they are not the current tuning inputs. See [Unified ANN dependencies](#unified-ann-dependencies) below.
+[M04 tuning](../analysis/simulated_data_ann_tuning.Rmd) uses the unified candidate set and exports its selected configurations independently of [M04 ANN](../analysis/simulated_data_ann.Rmd). The versioned `simulated/ann/tuning/selected_configurations.rds` and `run_metadata.rds` contain the definitive dataset-specific selection and metadata; the older sequential-search files are not inputs to the current workflow. See [Unified ANN dependencies](#unified-ann-dependencies) below.
 The `simulated/ann/final/` directory contains:
 
 | File | Content |
@@ -160,7 +163,7 @@ ranking summaries and documented CSV exports of the principal results.
 
 ### ANN tuning and final fitting
 
-[R04B tuning](../analysis/real_data_ann_tuning.Rmd) uses the same unified workflow, with trait-specific candidate assessment and selection. [R04B ANN](../analysis/real_data_ann.Rmd) recovers the corresponding final fits. The old `real/ann/tuning/` files are historical, not the current tuning inputs. See [Unified ANN dependencies](#unified-ann-dependencies).
+[R04B tuning](../analysis/real_data_ann_tuning.Rmd) uses the same unified workflow, with trait-specific candidate assessment and selection. [R04B ANN](../analysis/real_data_ann.Rmd) recovers the corresponding final fits. The versioned `real/ann/tuning/selected_configurations.rds` and `run_metadata.rds` contain the definitive dataset-specific selection and metadata; the older sequential-search files are not inputs to the current workflow. See [Unified ANN dependencies](#unified-ann-dependencies).
 The `real/ann/final/` directory contains:
 
 | File | Content |
@@ -295,8 +298,13 @@ prepared datasets for the preparation and downstream stages.
 
 ## Unified ANN dependencies
 
-The definitive E01 tuning contains 80,786 task–configuration records and 323,144 internal fits (53,866/215,464 simulated; 26,920/107,680 real). The 900 selected configurations and corresponding 131,700 held-out ANN predictions are frozen. The four ANN Rmds read the 15 files listed in [publication_dependencies.csv](../reproducibility/E01/publication_dependencies.csv).
+The unified tuning contains 80,786 task–configuration records and 323,144 internal fits (53,866/215,464 simulated; 26,920/107,680 real). The 900 selected configurations and corresponding 131,700 held-out ANN predictions are preserved in the versioned analytical inputs. The four ANN tutorials read the following 15 objects directly; no additional release archive is required.
 
-Download `E01_ANN_dependencies.zip` from the [E01 release](https://github.com/WevertonGomesCosta/Genomic-Prediction-using-Regularized-Artificial-Neural-Networks/releases/tag/e01-unified-ann) and restore it from the repository root with `python reproducibility/E01/restore_dependencies.py /path/to/E01_ANN_dependencies.zip`. The archive preserves exact paths and bytes. It is not a checkpoint archive; no fit is required for routine rendering.
+| Directory relative to `output/` | Files |
+|:--|:--|
+| `ann/tuning/` | `task_manifest.csv`, `inner_seed_manifest.csv`, `partition_ids.rds`, `candidate_summary.csv`, `fold_results.csv`, `selected_configurations.csv` |
+| `ann/final/` | `final_fit_summary.csv`, `ann_predictions.csv`, `epoch_selection.csv`, `external_metrics.csv`, `outer_predictions_unique.csv` |
+| `simulated/ann/tuning/` | `selected_configurations.rds`, `run_metadata.rds` |
+| `real/ann/tuning/` | `selected_configurations.rds`, `run_metadata.rds` |
 
-The `output/ann_improvement/E01_joint_tuning/` tree is ignored by Git. The tuning Rmds derive `candidate_grid.rds`, `candidate_summary.rds`, `fold_results.rds`, `selected_configurations.rds` and `run_metadata.rds` in `E01H_unified_tuning/tutorial_tuning/{simulated,real}/`. The ANN Rmds write their recovered numerical results and TIFFs to `E01H_unified_tuning/tutorial_ann/`; the canonical files under `{simulated,real}/ann/final/` were installed from these results in E01H.5 and are versioned. Routine rendering of the ANN pages does not replace the canonical files automatically. The comparison Rmds read the canonical RDSs and refresh their own summaries and figures. The historical experiment, intermediate fits, checkpoints, local diagnostics and high-resolution TIFFs are not staged. See the [E01 record](../reproducibility/E01/README.md) for the experiment and its limitations.
+The tuning tutorials reconstruct `candidate_grid.rds`, `candidate_summary.rds`, `fold_results.rds`, `selected_configurations.rds` and `run_metadata.rds` for inspection under the ignored `.local/ann/{simulated,real}/tuning/` workspace. The final ANN tutorials read the versioned selection and evaluation objects, reconstruct numerical outputs under `.local/ann/{simulated,real}/final/`, and write TIFFs to `output/{simulated,real}/ann/figures/`. The canonical numerical results under `output/{simulated,real}/ann/final/` are not replaced during routine ANN rendering. The comparison tutorials read the canonical RDS files and refresh their own summaries and figures. No new fit is required for routine rendering. Historical experimental archives, checkpoints and logs are not pipeline inputs.

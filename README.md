@@ -134,13 +134,7 @@ a new model fit. Machine-readable summaries are documented in
 
 #### Reproduce downstream analyses from persisted objects
 
-The prepared datasets, fixed cross-validation designs, phenotypic BLUPs, final ANN/GBLUP results, predictions and rankings are versioned. M05 and R05 read the canonical final RDS files without another fit. To render the four ANN tutorials, download `E01_ANN_dependencies.zip` from the [E01 release](https://github.com/WevertonGomesCosta/Genomic-Prediction-using-Regularized-Artificial-Neural-Networks/releases/tag/e01-unified-ann) and run from the repository root:
-
-```bash
-python reproducibility/E01/restore_dependencies.py /path/to/E01_ANN_dependencies.zip
-```
-
-This restores the 15 frozen files with SHA-256 verification and refuses to overwrite divergent local files. See [the E01 scientific record](reproducibility/E01/README.md) and [output documentation](output/README.md). The release also contains the historical scientific record; experimental checkpoints and logs are not distributed with the tutorial.
+The prepared datasets, fixed cross-validation designs, phenotypic BLUPs, final ANN/GBLUP results, predictions and rankings are versioned. M05 and R05 read the canonical final RDS files without another fit. The four ANN tutorials read the 15 versioned analytical inputs under `output/` directly. No additional release archive is required. See [output documentation](output/README.md) for the shared and dataset-specific inputs. The historical experiment is preserved in the Git history and release; checkpoints and logs are not part of the tutorial.
 
 #### Prepare the computational environment
 
@@ -196,7 +190,7 @@ executed when recreating their saved objects. M03 and R04A have disabled
 kernel, fitting and export blocks. R01–R03 execute their respective
 preparation stages. The comparison modules document their optional
 preparation stages. Both comparison modules refresh their canonical summaries during routine rendering.
-The ANN tutorials now separate the tuning stage from final fitting. Restore the release dependencies first. Routine rendering loads the archived internal assessments and final predictions, not the old sequential tuning results. Training chunks use `eval=FALSE` and explicit replay guards; they document individual fit reproduction, not an automatic end-to-end reconstruction of all experiment archives. Full retraining would require deliberate execution and consolidation of those results. M03 retains its documented `GBLUP_WORKERS` control. No retraining is required to reproduce the published comparison.
+The ANN tutorials now separate the tuning stage from final fitting. Routine rendering loads the versioned internal assessments and final predictions. Reconstructed ANN outputs are written to the ignored `.local/ann/` workspace, leaving the canonical numerical results unchanged. Training chunks use `eval=FALSE` and explicit replay guards; they document individual fit reproduction, not an automatic end-to-end reconstruction of all experiment archives. Full retraining would require deliberate execution and consolidation of those results. M03 retains its documented `GBLUP_WORKERS` control. No retraining is required to reproduce the published comparison.
 
 The [output documentation](output/README.md) identifies the saved objects used in subsequent stages.
 
@@ -333,13 +327,7 @@ estão documentados em [output/README.md](output/README.md).
 
 #### Reproduzir análises posteriores a partir dos objetos persistidos
 
-Os dados preparados, desenhos fixos, BLUPs fenotípicos, resultados finais ANN/GBLUP, predições e classificações estão versionados. M05 e R05 leem os RDS finais canônicos sem novos ajustes. Para renderizar os quatro tutoriais ANN, baixe `E01_ANN_dependencies.zip` na [versão E01](https://github.com/WevertonGomesCosta/Genomic-Prediction-using-Regularized-Artificial-Neural-Networks/releases/tag/e01-unified-ann) e execute a partir da raiz:
-
-```bash
-python reproducibility/E01/restore_dependencies.py /caminho/E01_ANN_dependencies.zip
-```
-
-Os 15 arquivos congelados são restaurados mediante verificação SHA-256, sem sobrescrever arquivos locais divergentes. Consulte o [registro científico E01](reproducibility/E01/README.md) e a [documentação dos resultados](output/README.md). A versão também contém o registro científico histórico; checkpoints e logs experimentais não integram a distribuição do tutorial.
+Os dados preparados, desenhos fixos, BLUPs fenotípicos, resultados finais ANN/GBLUP, predições e classificações estão versionados. M05 e R05 leem os RDS finais canônicos sem novos ajustes. Os quatro tutoriais ANN utilizam diretamente os 15 objetos analíticos versionados em `output/`, sem pacote adicional da release. Consulte a [documentação dos resultados](output/README.md) para identificar os objetos compartilhados e específicos de cada conjunto de dados. O experimento histórico permanece no histórico Git e na release; checkpoints e logs não integram o tutorial.
 
 #### Preparar o ambiente computacional
 
@@ -395,7 +383,7 @@ executados deliberadamente para recriar seus objetos salvos. M03 e R04A
 possuem blocos desativados de construção de kernels, ajuste e exportação.
 R01–R03 executam suas respectivas etapas de preparação. Os módulos
 executam suas respectivas etapas de preparação. Ambos os módulos de comparação atualizam seus resumos canônicos durante a renderização habitual.
-Os tutoriais ANN agora separam tuning e ajuste final. Restaure primeiro as dependências da versão. A renderização habitual carrega as avaliações internas e predições finais arquivadas, não os resultados do tuning sequencial antigo. Os chunks de treinamento utilizam `eval=FALSE` e proteções explícitas de execução; documentam a reprodução de ajustes individuais, não a reconstrução automática de todos os arquivos do experimento. O retreinamento integral exigiria execução deliberada e consolidação dos resultados. M03 mantém o controle `GBLUP_WORKERS` documentado. Não é necessário retreinar para reproduzir a comparação publicada.
+Os tutoriais ANN agora separam tuning e ajuste final. A renderização habitual carrega as avaliações internas e predições finais versionadas. As saídas ANN reconstruídas são gravadas na área local ignorada `.local/ann/`, sem substituir os resultados numéricos canônicos. Os chunks de treinamento utilizam `eval=FALSE` e proteções explícitas de execução; documentam a reprodução de ajustes individuais, não a reconstrução automática de todos os arquivos do experimento. O retreinamento integral exigiria execução deliberada e consolidação dos resultados. M03 mantém o controle `GBLUP_WORKERS` documentado. Não é necessário retreinar para reproduzir a comparação publicada.
 
 A [documentação dos resultados](output/README.md) identifica os objetos salvos utilizados nas etapas posteriores.
 

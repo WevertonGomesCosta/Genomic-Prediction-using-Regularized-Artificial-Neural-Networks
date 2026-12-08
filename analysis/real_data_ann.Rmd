@@ -413,13 +413,14 @@ selection criterion.
 
 ```{r selected-hyperparameters}
 dataset <- "real"
-unified_dir <- "output/ann_improvement/E01_joint_tuning/E01H_unified_tuning"
-tuning_dir <- file.path(unified_dir, "tutorial_tuning", dataset)
-evaluation_dir <- file.path(unified_dir, "evaluation")
-ann_stage <- file.path(unified_dir, "tutorial_ann", dataset)
+shared_tuning_dir <- "output/ann/tuning"
+tuning_dir <- file.path("output", dataset, "ann", "tuning")
+evaluation_dir <- "output/ann/final"
+ann_stage <- file.path(".local", "ann", dataset)
+figure_dir <- file.path("output", dataset, "ann", "figures")
 selected_configurations <- readRDS(file.path(tuning_dir, "selected_configurations.rds"))
 tuning_meta <- readRDS(file.path(tuning_dir, "run_metadata.rds"))
-selection_sha256 <- digest::digest(file.path(unified_dir, "selected_configurations.csv"),
+selection_sha256 <- digest::digest(file.path(shared_tuning_dir, "selected_configurations.csv"),
                                   algo = "sha256", file = TRUE, serialize = FALSE)
 stopifnot(identical(selection_sha256, "6753d5f85143767a28df18ed0dd19cd36a09a2f10d33658b24fdda68cda7857a"),
           identical(tuning_meta$selection_sha256, selection_sha256),
@@ -428,7 +429,7 @@ stopifnot(identical(selection_sha256, "6753d5f85143767a28df18ed0dd19cd36a09a2f10
           all(selected_configurations$Dataset == dataset),
           !anyDuplicated(selected_configurations[, c("TaskID", "Model")]))
 # Match the selected RDS to the frozen CSV on the complete scientific key.
-frozen <- read.csv(file.path(unified_dir, "selected_configurations.csv"),
+frozen <- read.csv(file.path(shared_tuning_dir, "selected_configurations.csv"),
                    colClasses = c(Architecture = "character"),
                    na.strings = c("NA", "NaN", ""))
 frozen <- frozen[frozen$Dataset == dataset, , drop = FALSE]
@@ -910,7 +911,7 @@ archived_predictions <- read.csv(file.path(evaluation_dir, "ann_predictions.csv"
 archived_epochs <- read.csv(file.path(evaluation_dir, "epoch_selection.csv"),
                              na.strings = c("NA", "NaN", ""))
 # Retrieve the same prediction values used to calculate the approved metrics.
-unique_predictions <- read.csv(file.path(dirname(unified_dir), "E01F_final", "outer_predictions_unique.csv"),
+unique_predictions <- read.csv(file.path(evaluation_dir, "outer_predictions_unique.csv"),
                                colClasses = "character", na.strings = NULL)
 archived_metrics <- read.csv(file.path(evaluation_dir, "external_metrics.csv"),
                              na.strings = c("NA", "NaN", ""))
@@ -1734,7 +1735,7 @@ plot_results$Model <- factor(plot_results$Model, levels = MODEL_LEVELS)
 plot_results$Trait <- factor(plot_results$Trait, levels = traits)
 
 dir.create(
-  "output/ann_improvement/E01_joint_tuning/E01H_unified_tuning/tutorial_ann/real/figures",
+  figure_dir,
   recursive = TRUE,
   showWarnings = FALSE
 )
@@ -1772,7 +1773,7 @@ displayed figure, at 300 dpi with LZW compression.
 
 ```{r save-show-pearson, eval=TRUE, include=FALSE}
 ggsave(
-  filename = "output/ann_improvement/E01_joint_tuning/E01H_unified_tuning/tutorial_ann/real/figures/real_ann_pearson_by_model_trait.tiff",
+  filename = file.path(figure_dir, "real_ann_pearson_by_model_trait.tiff"),
   plot = p_pearson,
   device = "tiff", width = 9, height = 5.5,
   units = "in", dpi = 300, compression = "lzw"
@@ -1815,7 +1816,7 @@ displayed figure, at 300 dpi with LZW compression.
 
 ```{r save-show-spearman, eval=TRUE, include=FALSE}
 ggsave(
-  filename = "output/ann_improvement/E01_joint_tuning/E01H_unified_tuning/tutorial_ann/real/figures/real_ann_spearman_by_model_trait.tiff",
+  filename = file.path(figure_dir, "real_ann_spearman_by_model_trait.tiff"),
   plot = p_spearman,
   device = "tiff", width = 9, height = 5.5,
   units = "in", dpi = 300, compression = "lzw"
@@ -1856,7 +1857,7 @@ displayed figure, at 300 dpi with LZW compression.
 
 ```{r save-show-rmse, eval=TRUE, include=FALSE}
 ggsave(
-  filename = "output/ann_improvement/E01_joint_tuning/E01H_unified_tuning/tutorial_ann/real/figures/real_ann_rmse_by_model_trait.tiff",
+  filename = file.path(figure_dir, "real_ann_rmse_by_model_trait.tiff"),
   plot = p_rmse,
   device = "tiff", width = 9, height = 5.5,
   units = "in", dpi = 300, compression = "lzw"
@@ -1962,7 +1963,7 @@ rows while retaining square panels and readable axis labels.
 
 ```{r save-show-observed-predicted, eval=TRUE, include=FALSE}
 ggsave(
-  filename = "output/ann_improvement/E01_joint_tuning/E01H_unified_tuning/tutorial_ann/real/figures/real_ann_observed_vs_predicted_by_model_trait.tiff",
+  filename = file.path(figure_dir, "real_ann_observed_vs_predicted_by_model_trait.tiff"),
   plot = p_observed_predicted,
   device = "tiff", width = 14, height = 11,
   units = "in", dpi = 300, compression = "lzw"
@@ -1982,13 +1983,11 @@ favor different variants; the results do not establish universal
 superiority of regularization. The phenotypic BLUPs remain precomputed,
 and the overlapping repeated assessment splits are dependent.
 
-The final records are written in the original schema. The integrated
-artifacts are first produced in a separate directory so the historical
-outputs can be preserved until the two documents have both rendered and
-passed the checks. The integration procedure then installs these artifacts
-at the established final-result paths used by the comparison modules. RDS
-files retain full numeric precision and are the inputs for downstream
-comparisons; CSV files are provided for inspection.
+The final records retain the original schema. Routine rendering writes
+reconstructed numerical objects to the ignored `.local/ann/` workspace
+without replacing the versioned final results. The comparison modules read
+the canonical RDS files under `output/`; CSV files support inspection.
+The TIFF exports are written to the dataset-specific ANN figure directory.
 
 ```{r export-final-results}
 final_dir <- file.path(ann_stage, "final")
@@ -2013,7 +2012,7 @@ cat("E01H5_ANN_RENDER_PASS_NO_TRAINING:", dataset, nrow(results), nrow(predictio
 ### 12.2 Figure outputs
 
 The four exports use TIFF format, 300 dpi and LZW compression.
-All paths in the table are relative to `output/ann_improvement/E01_joint_tuning/E01H_unified_tuning/tutorial_ann/real/figures/`.
+All paths in the table are relative to `output/real/ann/figures/`.
 Each export is executed during routine rendering using the same plot
 object presented in Section 11. The TIFF files are refreshed without
 rerunning the fitting procedures.

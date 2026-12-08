@@ -71,12 +71,11 @@ geno <- common$genotype_m101
 ids <- seq_len(nrow(geno))
 groups <- colnames(common$phenotype)
 phenotype <- common$phenotype
-base <- "output/ann_improvement/E01_joint_tuning"
-unified_dir <- file.path(base, "E01H_unified_tuning")
-output_dir <- file.path(unified_dir, "tutorial_tuning", dataset)
-tasks <- read.csv(file.path(base, "design", "task_manifest.csv"))
+shared_tuning_dir <- "output/ann/tuning"
+output_dir <- file.path(".local", "ann", dataset, "tuning")
+tasks <- read.csv(file.path(shared_tuning_dir, "task_manifest.csv"))
 tasks <- tasks[tasks$Dataset == dataset, , drop = FALSE]
-seeds <- read.csv(file.path(base, "design", "inner_seed_manifest.csv"))
+seeds <- read.csv(file.path(shared_tuning_dir, "inner_seed_manifest.csv"))
 seeds <- seeds[seeds$Dataset == dataset, , drop = FALSE]
 stopifnot(nrow(geno) == 1000L, ncol(geno) == 4010L,
           length(unique(ids)) == 1000L, nrow(tasks) == 150L,
@@ -162,7 +161,7 @@ The schedule contains only identities and hyperparameters; its construction
 below does not read external performance or modify the candidate set.
 
 ```{r candidate-schedule}
-candidate_summary <- read.csv(file.path(unified_dir, "candidate_summary.csv"),
+candidate_summary <- read.csv(file.path(shared_tuning_dir, "candidate_summary.csv"),
                               colClasses = c(Architecture = "character"),
                               na.strings = c("NA", "NaN", ""))
 candidate_summary <- candidate_summary[candidate_summary$Dataset == dataset, , drop = FALSE]
@@ -241,7 +240,7 @@ stopifnot(as.character(packageVersion("torch")) == "0.16.3",
 RNGkind("L'Ecuyer-CMRG", normal.kind = "Inversion", sample.kind = "Rejection")
 input <- list(dataset = dataset, geno = geno, ids = ids, phenotype = phenotype,
               cv = cv, groups = groups)
-parts <- readRDS(file.path(base, "functional_validation", "preparation", "partition_ids.rds"))
+parts <- readRDS(file.path(shared_tuning_dir, "partition_ids.rds"))
 ```
 
 ```{r network-definition, eval=FALSE}
@@ -701,7 +700,7 @@ the average uses the available correlations and is undefined if none is availabl
 The RMSE average always uses all four folds.
 
 ```{r restore-fold-results}
-fold_results <- read.csv(file.path(unified_dir, "fold_results.csv"),
+fold_results <- read.csv(file.path(shared_tuning_dir, "fold_results.csv"),
                          colClasses = c(Architecture = "character"),
                          na.strings = c("NA", "NaN", ""))
 fold_results <- fold_results[fold_results$Dataset == dataset, , drop = FALSE]
@@ -734,7 +733,7 @@ rank_order <- order(candidate_summary$TaskID, match(candidate_summary$Model, mod
                     candidate_summary$Learning_rate, candidate_summary$TieBreakID)
 ranked <- candidate_summary[rank_order, , drop = FALSE]
 ranked <- ranked[!duplicated(ranked[, c("TaskID", "Model")]), , drop = FALSE]
-selection_file <- file.path(unified_dir, "selected_configurations.csv")
+selection_file <- file.path(shared_tuning_dir, "selected_configurations.csv")
 selection_sha256 <- digest::digest(selection_file, algo = "sha256",
                                    file = TRUE, serialize = FALSE)
 stopifnot(identical(selection_sha256,
@@ -879,13 +878,15 @@ ggplot(selected_configurations, aes(Model, Median_EarlyStop_epoch, fill = Model)
 
 ## 11. Output artifacts
 
-The dataset-specific artifacts below provide the definitive internal tuning
-results for the subsequent ANN module. The selection SHA-256 is calculated
+The dataset-specific artifacts below reconstruct the internal tuning results.
+Routine rendering writes inspection copies to the ignored `.local/ann/`
+workspace. The subsequent ANN module reads the versioned selection and
+metadata from `output/` rather than these inspection copies. The selection SHA-256 is calculated
 from the actual CSV before reading it and checked again before export.
 The metadata file contains one list object recording the source selection
 hash and the computational settings. The selection is preserved as stored
 in the unified archive. These files do not contain external predictions or
-external metrics. The historical tuning artifacts are not overwritten.
+external metrics. The versioned analytical inputs and results are not overwritten.
 
 ```{r export-tuning-results}
 stopifnot(identical(digest::digest(selection_file, algo = "sha256",
@@ -910,7 +911,7 @@ knitr::kable(data.frame(Artifact = c("candidate_grid.rds", "candidate_summary.rd
                                       "run_metadata.rds"),
                          Records = c(nrow(candidate_grid), nrow(candidate_summary),
                                      nrow(fold_results), nrow(selected_configurations), 1L)),
-             row.names = FALSE, caption = "Definitive tuning outputs")
+             row.names = FALSE, caption = "Reconstructed tuning outputs")
 cat("E01H4_TUNING_RENDER_PASS_NO_TRAINING:", dataset, "\n")
 ```
 
