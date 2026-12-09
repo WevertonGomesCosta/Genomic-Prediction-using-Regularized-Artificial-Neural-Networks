@@ -23,7 +23,7 @@ This module compares three genomic best linear unbiased prediction
 (GBLUP) structures from [R04A](real_data_gblup.html) and four
 artificial neural-network (ANN) variants from
 [R04B](real_data_ann.html). All seven methods predict the same
-precomputed individual phenotypic BLUPs using the common outer
+precomputed individual BLUPs using the common outer
 cross-validation design established in
 [R03](real_data_validation.html). The stored results are read directly;
 no genomic prediction model is refitted in this module.
@@ -53,22 +53,22 @@ R04B uses those selections for final fitting. GBLUP uses the three prespecified
 structures in R04A.
 
 Unlike the simulated analysis, the real data do not provide known true
-genetic values. The evaluation target is the phenotypic BLUP, which was
+genetic values. The evaluation target is the BLUP, which was
 estimated before the genomic validation design and was not refitted
 within each genomic split. Agreement with these BLUPs therefore measures
 genomic prediction of the available phenotypic reference, not accuracy
-against known true genetic values. Throughout this module, GEBV denotes
-the stored genomic prediction on the BLUP scale; it does not imply
+against known true genetic values. Throughout this module, genomic estimated breeding value (GEBV) denotes
+the stored genomic prediction from any of the seven models on the BLUP scale; it does not imply
 that the full prediction is an additive breeding value for every model.
 
 The comparison distinguishes three scientific questions:
 
-- How well does each model predict the phenotypic BLUP within an outer
+- How well does each model predict the BLUP within an outer
   assessment split? Pearson, Spearman, RMSE and MAE are the primary
   metrics; bias and calibration slope provide complementary information.
 - How do the models differ on matched outer splits?
 - How well do the mean out-of-fold (OOF) predictions recover individual
-  rankings and the 20% most desirable phenotypic BLUPs, and
+  rankings and the 20% most desirable BLUPs, and
   how similar are the ranking strata produced by different models?
 
 Repeated cross-validation reuses individuals across analysis sets and
@@ -429,7 +429,7 @@ knitr::kable(
 ### 2.6 Matched BLUP targets across models
 
 GBLUP-A is used only as a reference for checking the equality of
-phenotypic BLUP targets, not as a preferred prediction method.
+BLUP targets, not as a preferred prediction method.
 After matching on the individual assessment keys, the maximum
 absolute BLUP difference measures target agreement. Full agreement
 requires complete, unique keys (Section 2.5), finite targets and
@@ -516,8 +516,8 @@ from an inner join alone.
 
 ### 3.1 Association and prediction error within an outer split
 
-Let \(y_i\) denote the phenotypic BLUP and \(\widehat y_i\) the
-stored genomic prediction for held-out individual \(i\). Each
+Let \(y_i\) denote the BLUP and \(\widehat y_i\) the
+GEBV for held-out individual \(i\). Each
 assessment split contains \(n=39\) individuals.
 
 | Metric | Interpretation | Reference direction |
@@ -538,7 +538,7 @@ r=\frac{\sum_{i=1}^{n}(y_i-\bar y)(\widehat y_i-\overline{\widehat y})}
 \]
 
 Spearman correlation is Pearson correlation applied to the ranks
-of observed and predicted values, using average ranks for ties.
+of BLUPs and GEBVs, using average ranks for ties.
 A high correlation does not establish equality of predictions and
 targets or absence of systematic error.
 
@@ -653,9 +653,9 @@ different from pooled RMSE. Standard deviations describe variability
 across dependent splits; they are not standard errors or confidence
 intervals. No \(R^2\) metric is used.
 
-For the individual ranking, the stored OOF predictions are averaged
+For the individual ranking, the stored OOF GEBVs are averaged
 over the five repetitions. Global Spearman correlation, absolute
-rank error and recovery of the 39 most desirable observed BLUPs evaluate
+rank error and recovery of the 39 most desirable BLUPs evaluate
 different aspects of individual ordering. The direction is increasing for
 Cer and BM and decreasing for LP.
 
@@ -1757,7 +1757,7 @@ s_i=\sqrt{\frac{1}{4}\sum_{r=1}^{5}
 The mean and sample standard deviation are stored in the R04A
 and R04B ranking files. The standard deviation describes variation
 among repeated OOF predictions, not a prediction interval or standard
-error. The ranks are calculated from the mean predictions, not
+error. The ranks are calculated from the mean GEBVs, not
 from averages of fold-specific ranks.
 
 The 20,475 held-out predictions correspond to 4,095 individual
@@ -1770,7 +1770,7 @@ standard deviations, ranks and selection indicators.
 Before selecting the shared columns, examine the stored `N_OOF`
 values and the individual identifiers against the R03 population.
 The expected result is 195 distinct individuals, five predictions
-per individual, and 39 observed and predicted selected-group members
+per individual, and 39 BLUP-based and GEBV-based selected-group members
 in every combination.
 
 ```{r ranking-oof-coverage}
@@ -1846,11 +1846,10 @@ recalculating their means.
 
 ### 6.2 Ranking summary
 
-Within each trait-model combination, the observed BLUP and mean
-predicted BLUP are ranked according to the selection objective:
+Within each trait-model combination, the BLUP and mean GEBV are ranked according to the selection objective:
 increasing for Cer and BM and decreasing for LP. Rank 1 represents the
 most desirable value under that objective; tied values receive their average rank.
-Let \(R_i\) and \(\widehat R_i\) be the observed and predicted
+Let \(R_i\) and \(\widehat R_i\) be the BLUP and GEBV
 ranks, respectively. Define
 
 \[
@@ -1871,8 +1870,7 @@ This is a correlation across the population's individual OOF
 rankings, not the mean of the split-level correlations.
 
 The selected-group size is \(n_s=\lceil0.20\times195\rceil=39\).
-Let \(S_o\) and \(S_p\) be the sets of the 39 most desirable observed and
-mean predicted BLUPs, respectively. The selection indicators follow the
+Let \(S_o\) and \(S_p\) be the sets of the 39 most desirable BLUPs and mean GEBVs, respectively. The selection indicators follow the
 trait-specific direction with individual ID as the deterministic
 secondary ordering criterion. This rule does not change average
 ranks used in rank errors and correlation.
@@ -2126,7 +2124,7 @@ ggsave(
 )
 ```
 
-```{r top20-figure, fig.width=12, fig.height=5.8, fig.alt="Faceted bar chart of recovered individuals out of 39 for seven models and three traits.", fig.cap="Recovery of the 20% most desirable phenotypic BLUPs by each genomic model, using lower values for Cer and BM and higher values for LP. Each set contains exactly 39 individuals."}
+```{r top20-figure, fig.width=12, fig.height=5.8, fig.alt="Faceted bar chart of recovered individuals out of 39 for seven models and three traits.", fig.cap="Recovery of the 20% most desirable BLUPs by each genomic model, using lower values for Cer and BM and higher values for LP. Each set contains exactly 39 individuals."}
 top20_plot <- ranking_summary
 
 top20_plot$Model <- factor(top20_plot$Model, levels = model_order, labels = model_labels)
@@ -2188,7 +2186,7 @@ receives progressively smaller weight as the distance between quintiles
 increases. This provides a chance-corrected measure of agreement in selection
 strata rather than a second measure of exact rank-position displacement.
 
-The stored selection-oriented predicted ranks define the
+The stored selection-oriented GEBV ranks define the
 quintile assignments,
 
 \[
@@ -2200,7 +2198,7 @@ boundary. The next block therefore compares rank-based assignments with
 positions obtained by ordering GEBV in the trait-specific direction and ID as the
 secondary criterion. The original rank-based definition is retained;
 the diagnostics report whether the two assignments coincide.
-The observed BLUP ranks can contain ties; they are not used to
+The BLUP ranks can contain ties; they are not used to
 construct these GEBV quintiles.
 
 ```{r pairwise-quintile-weighted-kappa}
@@ -2247,9 +2245,9 @@ for (trait in traits) {
 
 ```
 
-The table displays the five group sizes, tied predicted rank records,
+The table displays the five group sizes, tied GEBV rank records,
 disagreements with the position-based allocation and disagreements
-between quintile 1 and the stored predicted selected group.
+between quintile 1 and the stored GEBV-based selected group.
 
 ```{r display-quintile-diagnostics}
 knitr::kable(
@@ -2463,7 +2461,7 @@ knitr::kable(
 ```
 
 The coefficient describes agreement between genomic models, not
-agreement with observed BLUPs or predictive superiority.
+agreement with BLUPs or predictive superiority.
 The 63 coefficients are not independent because they reuse the
 same individuals and models. The pairwise results quantify the updated
 agreement between the seven fitted procedures. Similar quintile assignments
@@ -2585,7 +2583,7 @@ ggsave(
 
 The following figures use the same mean of five OOF predictions
 as the global ranking. Each trait is displayed separately, with
-identical limits for observed and predicted values across the
+identical limits for BLUPs and GEBVs across the
 seven models, and equal physical units on both axes. The dashed
 45-degree line denotes equality. A common range within each trait
 makes differences in predicted dispersion visible, without
@@ -2601,9 +2599,9 @@ blup_gebv_plot_data$Trait <- factor(blup_gebv_plot_data$Trait, levels = traits)
 
 ### 7.1 Cer
 
-The Cer panels use the joint range of observed and predicted BLUPs, with four percent padding at both ends. Each model contributes 195 individual points.
+The Cer panels use the joint range of BLUPs and GEBVs, with four percent padding at both ends. Each model contributes 195 individual points.
 
-```{r blup-vs-gebv-cer, fig.width=12, fig.height=8.5, out.width="100%", fig.cap="BLUP versus GEBV for Cer across the seven genomic-prediction models. The dashed diagonal marks equality between observed BLUP and predicted GEBV.", fig.alt="Scatterplots of observed BLUP against predicted GEBV for Cer, with seven model panels and an equality diagonal."}
+```{r blup-vs-gebv-cer, fig.width=12, fig.height=8.5, out.width="100%", fig.cap="BLUP versus GEBV for Cer across the seven genomic-prediction models. The dashed diagonal marks equality between BLUP and GEBV.", fig.alt="Scatterplots of BLUP against GEBV for Cer, with seven model panels and an equality diagonal."}
 trait_data_Cer <- blup_gebv_plot_data[
   blup_gebv_plot_data$Trait == "Cer", , drop = FALSE
 ]
@@ -2619,7 +2617,7 @@ p_blup_gebv_Cer <- ggplot(
   facet_wrap(~ Model, ncol = 4) +
   coord_equal(xlim = axis_limits_Cer, ylim = axis_limits_Cer, expand = FALSE) +
   scale_color_manual(values = model_colors) +
-  labs(x = "Observed BLUP", y = "Mean OOF GEBV", color = NULL) +
+  labs(x = "BLUP", y = "Mean OOF GEBV", color = NULL) +
   theme_gdocs() +
   theme(legend.position = "none")
 
@@ -2636,9 +2634,9 @@ ggsave(
 
 ### 7.2 BM
 
-The BM panels use the joint range of observed and predicted BLUPs, with four percent padding at both ends. Each model contributes 195 individual points.
+The BM panels use the joint range of BLUPs and GEBVs, with four percent padding at both ends. Each model contributes 195 individual points.
 
-```{r blup-vs-gebv-bm, fig.width=12, fig.height=8.5, out.width="100%", fig.cap="BLUP versus GEBV for BM across the seven genomic-prediction models. The dashed diagonal marks equality between observed BLUP and predicted GEBV.", fig.alt="Scatterplots of observed BLUP against predicted GEBV for BM, with seven model panels and an equality diagonal."}
+```{r blup-vs-gebv-bm, fig.width=12, fig.height=8.5, out.width="100%", fig.cap="BLUP versus GEBV for BM across the seven genomic-prediction models. The dashed diagonal marks equality between BLUP and GEBV.", fig.alt="Scatterplots of BLUP against GEBV for BM, with seven model panels and an equality diagonal."}
 trait_data_BM <- blup_gebv_plot_data[
   blup_gebv_plot_data$Trait == "BM", , drop = FALSE
 ]
@@ -2654,7 +2652,7 @@ p_blup_gebv_BM <- ggplot(
   facet_wrap(~ Model, ncol = 4) +
   coord_equal(xlim = axis_limits_BM, ylim = axis_limits_BM, expand = FALSE) +
   scale_color_manual(values = model_colors) +
-  labs(x = "Observed BLUP", y = "Mean OOF GEBV", color = NULL) +
+  labs(x = "BLUP", y = "Mean OOF GEBV", color = NULL) +
   theme_gdocs() +
   theme(legend.position = "none")
 
@@ -2671,9 +2669,9 @@ ggsave(
 
 ### 7.3 LP
 
-The LP panels use the joint range of observed and predicted BLUPs, with four percent padding at both ends. Each model contributes 195 individual points.
+The LP panels use the joint range of BLUPs and GEBVs, with four percent padding at both ends. Each model contributes 195 individual points.
 
-```{r blup-vs-gebv-lp, fig.width=12, fig.height=8.5, out.width="100%", fig.cap="BLUP versus GEBV for LP across the seven genomic-prediction models. The dashed diagonal marks equality between observed BLUP and predicted GEBV.", fig.alt="Scatterplots of observed BLUP against predicted GEBV for LP, with seven model panels and an equality diagonal."}
+```{r blup-vs-gebv-lp, fig.width=12, fig.height=8.5, out.width="100%", fig.cap="BLUP versus GEBV for LP across the seven genomic-prediction models. The dashed diagonal marks equality between BLUP and GEBV.", fig.alt="Scatterplots of BLUP against GEBV for LP, with seven model panels and an equality diagonal."}
 trait_data_LP <- blup_gebv_plot_data[
   blup_gebv_plot_data$Trait == "LP", , drop = FALSE
 ]
@@ -2689,7 +2687,7 @@ p_blup_gebv_LP <- ggplot(
   facet_wrap(~ Model, ncol = 4) +
   coord_equal(xlim = axis_limits_LP, ylim = axis_limits_LP, expand = FALSE) +
   scale_color_manual(values = model_colors) +
-  labs(x = "Observed BLUP", y = "Mean OOF GEBV", color = NULL) +
+  labs(x = "BLUP", y = "Mean OOF GEBV", color = NULL) +
   theme_gdocs() +
   theme(legend.position = "none")
 
@@ -2724,7 +2722,7 @@ for (trait_name in traits) {
     ". Each correlation contrast uses its own matched finite splits.\n\n"))
   cat(sprintf(paste0("After averaging the five OOF predictions per individual, **%s** has the largest global Spearman (%.4f), ",
     "**%s** has the smallest mean absolute rank error (%.2f positions), ",
-    "and **%s** recovers the most observed selected-group individuals (%d of 39).\n\n"),
+    "and **%s** recovers the most BLUP-based selected-group individuals (%d of 39).\n\n"),
     r$Best_Ranking_Spearman_Model, r$Best_Ranking_Spearman,
     r$Best_Mean_Rank_Error_Model, r$Best_Mean_Rank_Error,
     r$Best_Top20_Model, r$Best_Top20_Overlap_N))
@@ -2792,7 +2790,7 @@ The 21 unordered model pairs within each trait remain separate; no
 family-level kappa average is calculated. High agreement does not establish
 predictive validity.
 
-The comparison is against precomputed phenotypic BLUPs rather than known true
+The comparison is against precomputed BLUPs rather than known true
 genetic values. Repeated cross-validation reuses individuals, and neither
 split-level variability nor matched differences constitute independent-replicate
 inference. The sample contains 195 individuals and the conclusions are conditional
@@ -2862,7 +2860,7 @@ LZW compression.
 
 | Module | Content |
 |:-------|:--------|
-| [R01](real_data_phenotype.html) | Phenotypic BLUP estimation |
+| [R01](real_data_phenotype.html) | BLUP estimation |
 | [R02](real_data_audit.html) | Genomic and phenotypic data preprocessing |
 | [R03](real_data_validation.html) | Cross-validation design |
 | [R04A](real_data_gblup.html) | GBLUP models |

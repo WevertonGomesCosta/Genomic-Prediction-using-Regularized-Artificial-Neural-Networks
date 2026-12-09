@@ -58,7 +58,7 @@ These are genetic scenarios, not six independent measured traits. Models are fit
 
 The prediction dataset contains 195 individuals from 13 progenies and 20,887 retained SNPs after quality control. Three traits are evaluated (Cer, BM and LP). The field observations are first analyzed using a phenotypic mixed model fitted by REML. The resulting individual BLUPs are aligned with the genomic marker panel.
 
-The BLUPs are estimated before genomic cross-validation, using the available field observations. They are the response for genomic fitting and the reference for evaluation, not known true genetic values. See [R01](real_data_phenotype.html) and [R02](real_data_audit.html).
+The BLUPs are estimated before genomic cross-validation, using the available field observations. They are the response for genomic fitting and the reference for evaluation, not known true genetic values. For the real data, predictions from all seven genomic models on the BLUP scale are termed genomic estimated breeding values (GEBVs). This operational term does not imply that all models estimate only additive genetic effects. See [R01](real_data_phenotype.html) and [R02](real_data_audit.html).
 
 ### Genomic prediction models
 
@@ -145,9 +145,9 @@ The first four measures are the primary predictive metrics; bias and calibration
 
 The simulated comparison is descriptive and scenario-specific. It does not average performance across C1–C6. The real-data comparison additionally reports matched ANN–GBLUP contrasts for the four primary metrics. Contrasts use matched eligible outer splits and a sign convention in which positive values favor ANN. The 12 ANN–GBLUP pairs per trait yield 36 trait-by-pair combinations.
 
-For each real-data trait and model, the five out-of-fold (OOF) predictions per individual are averaged before calculating ranks. Global Spearman correlation, absolute rank error and recovery of the 39 highest BLUPs describe different aspects of individual ordering. Mean split correlation is not the global correlation of the aggregated predictions.
+For each real-data trait and model, the five out-of-fold (OOF) GEBVs per individual are averaged before calculating ranks. Global Spearman correlation, absolute rank error and recovery of the 39 individuals with the most desirable BLUPs describe different aspects of individual ordering. BLUPs and mean GEBVs are ranked in increasing order for Cer and BM and decreasing order for LP. Mean split correlation is not the global correlation of the mean GEBVs.
 
-Model agreement is a separate question: predicted ranks are grouped into five quintiles of 39 individuals. Exact quintile agreement, mean absolute quintile difference and linearly weighted Cohen's kappa compare the 21 unordered model pairs within each trait, independently of the observed BLUP ranking. See [R05](real_data_comparison.html) for definitions, summaries and figures.
+Model agreement is a separate question: GEBV ranks are grouped into five quintiles of 39 individuals. Exact quintile agreement, mean absolute quintile difference and linearly weighted Cohen's kappa compare the 21 unordered model pairs within each trait, independently of the BLUP ranking. See [R05](real_data_comparison.html) for definitions, summaries and figures.
 
 ### Main scientific findings
 
@@ -180,11 +180,11 @@ All 12 matched ANN–GBLUP pairs favor GBLUP in each primary metric for Cer and 
 
 | Trait | Global Spearman | Lowest mean rank error | Top-20% recovery |
 | :-- | :-- | :-- | :-- |
-| Cer | GBLUP-A; 0.6425 | GBLUP-A; 36.40 | ANN-L1; 23/39 |
-| BM | ANN-0; 0.2703 | ANN-0; 53.84 | GBLUP-A; 11/39 |
+| Cer | GBLUP-A; 0.6425 | GBLUP-A; 36.40 | GBLUP-A, GBLUP-AD, GBLUP-ADE; 19/39 |
+| BM | ANN-0; 0.2703 | ANN-0; 53.84 | GBLUP-AD, ANN-L1, ANN-L1+L2; 21/39 |
 | LP | ANN-L1+L2; 0.2446 | ANN-L1; 53.71 | ANN-L2; 14/39 |
 
-OOF ranking and upper-group recovery address individual ordering after averaging five held-out predictions, rather than the mean within-split association. ANN-L1 recovers 23 of the 39 highest Cer BLUPs versus 22 for each GBLUP structure. Weighted kappa ranges from 0.7885 to 1.0000 (Cer), 0.6667 to 0.9615 (BM), and 0.4359 to 0.9872 (LP). GBLUP-AD and GBLUP-ADE agree most closely. Agreement measures predicted strata, not predictive validity or realized selection gain.
+OOF ranking and selected-group recovery address individual ordering after averaging five OOF GEBVs, rather than the mean within-split association. Each GBLUP structure recovers 19 of the 39 individuals with the lowest BLUPs for Cer. GBLUP-AD, ANN-L1 and ANN-L1+L2 share the greatest recovery for BM (21/39), whereas ANN-L2 leads recovery for LP (14/39). Weighted kappa ranges from 0.7885 to 1.0000 (Cer), 0.6667 to 0.9615 (BM), and 0.4359 to 0.9872 (LP). GBLUP-AD and GBLUP-ADE agree most closely. Agreement measures predicted strata, not predictive validity or realized selection gain.
 
 #### Explicit weight regularization
 
@@ -198,13 +198,13 @@ The following leaders among ANN variants are descriptive, not model-selection ru
 | Mean MAE | ANN-L1+L2 | ANN-L2 | ANN-L1 |
 | Global Spearman | ANN-L1+L2 | ANN-0 | ANN-L1+L2 |
 | Mean absolute rank error | ANN-L1 | ANN-0 | ANN-L1 |
-| Upper-group recovery | ANN-L1 | ANN-0, ANN-L2 | ANN-L2 |
+| Selected-group recovery | ANN-L1 | ANN-L1, ANN-L1+L2 | ANN-L2 |
 
 The clearest benefit of regularization for genetic-value Pearson is in C1. In real data, ANN-L1+L2 leads ANN mean Pearson for all three traits, but the most favorable errors and individual rankings depend on the trait. Bias and slope provide complementary calibration information; a mean slope near one does not ensure good calibration on every split. Architecture, learning rate and applicable penalties are selected independently for each variant; these comparisons do not identify isolated causal effects of penalties.
 
 #### Integrated scientific conclusions
 
-The unified search improves coverage of the candidate space, not necessarily held-out performance. GBLUP remains the strongest descriptive benchmark for genetic-signal recovery and common-split association and RMSE in the real data. Specific ANN benefits occur for phenotype Spearman in C3, MAE in LP, and individual rankings or upper-group recovery in real traits. The expanded domain was developed retrospectively on the same data and partitions: although each final selection uses only inner RMSE and tie-breakers, the results are not an independent external validation of the development process. Repeated folds are dependent, and real BLUPs were estimated before genomic cross-validation. Neither universal superiority, significance nor realized genetic gain follows from these comparisons. See [M05](simulated_data_comparison.html) and [R05](real_data_comparison.html).
+The unified search improves coverage of the candidate space, not necessarily held-out performance. GBLUP remains the strongest descriptive benchmark for genetic-signal recovery and common-split association and RMSE in the real data. Specific ANN benefits occur for phenotype Spearman in C3, MAE in LP, and individual ranking in BM and LP. GBLUP leads the ranking criteria for Cer; ANN variants lead two criteria and share the best recovery for BM, while all four ANN variants outperform all three GBLUP models on the four ranking criteria for LP. The expanded domain was developed retrospectively on the same data and partitions: although each final selection uses only inner RMSE and tie-breakers, the results are not an independent external validation of the development process. Repeated folds are dependent, and real BLUPs were estimated before genomic cross-validation. Neither universal superiority, significance nor realized genetic gain follows from these comparisons. See [M05](simulated_data_comparison.html) and [R05](real_data_comparison.html).
 ### Interpretation of the evaluation criteria
 
 In the simulations, association with true genetic values measures recovery
@@ -220,7 +220,7 @@ The repeated cross-validation design reuses individuals. Split-level
 standard deviations summarize variation between partitions, and matched
 mean contrasts describe differences between prediction procedures.
 Agreement measures summarize similarity between predicted rankings.
-Upper-group recovery measures overlap with the 39 highest BLUPs.
+Selected-group recovery measures overlap with the 39 individuals with the most desirable BLUPs.
 The scenario-specific and trait-specific evaluations are presented in
 [M05](simulated_data_comparison.html) and [R05](real_data_comparison.html).
 
@@ -272,7 +272,7 @@ São cenários genéticos, e não seis características mensuradas independentes
 
 O conjunto preditivo contém 195 indivíduos de 13 progênies e 20.887 SNPs mantidos após o controle de qualidade. São avaliadas três características (Cer, BM e LP). As observações de campo são inicialmente analisadas por um modelo misto fenotípico ajustado por REML. Os BLUPs individuais resultantes são alinhados ao painel de marcadores genômicos.
 
-Os BLUPs são estimados antes da validação cruzada genômica, utilizando as observações de campo disponíveis. São a resposta para o ajuste genômico e a referência de avaliação, e não valores genéticos verdadeiros conhecidos. Consulte [R01](real_data_phenotype.html) e [R02](real_data_audit.html).
+Os BLUPs são estimados antes da validação cruzada genômica, utilizando as observações de campo disponíveis. São a resposta para o ajuste genômico e a referência de avaliação, e não valores genéticos verdadeiros conhecidos. Nos dados reais, os valores preditos pelos sete modelos genômicos na escala dos BLUPs são denominados valores genéticos genômicos estimados (GEBVs). Essa denominação operacional não pressupõe que todos os modelos estimem apenas efeitos genéticos aditivos. Consulte [R01](real_data_phenotype.html) e [R02](real_data_audit.html).
 
 ### Modelos de predição genômica
 
@@ -359,9 +359,9 @@ As quatro primeiras medidas são as métricas preditivas principais; o viés e a
 
 A comparação simulada é descritiva e específica por cenário. O desempenho não é agregado entre C1–C6. Nos dados reais, são apresentados adicionalmente contrastes pareados ANN–GBLUP para as quatro métricas principais. Os contrastes utilizam partições externas elegíveis correspondentes e uma convenção de sinais em que valores positivos favorecem as ANN. Os 12 pares ANN–GBLUP por característica totalizam 36 combinações de característica e par.
 
-Para cada característica e modelo dos dados reais, as cinco predições fora do fold (out-of-fold, OOF) por indivíduo são promediadas antes do cálculo dos postos. A correlação global de Spearman, o erro absoluto de classificação e a recuperação dos 39 maiores BLUPs descrevem diferentes aspectos da ordenação individual. A correlação média por partição não é a correlação global das predições agregadas.
+Para cada característica e modelo dos dados reais, os cinco GEBVs fora do fold (out-of-fold, OOF) por indivíduo são promediados antes do cálculo dos postos. A correlação global de Spearman, o erro absoluto de classificação e a recuperação dos 39 indivíduos com os BLUPs mais desejáveis descrevem diferentes aspectos da ordenação individual. BLUPs e GEBVs médios são classificados em ordem crescente para Cer e BM e decrescente para LP. A correlação média por partição não é a correlação global dos GEBVs médios.
 
-A concordância entre modelos é uma questão distinta: os postos preditos são agrupados em cinco quintis de 39 indivíduos. A concordância exata entre quintis, a diferença absoluta média entre quintis e o kappa de Cohen com ponderação linear comparam os 21 pares não ordenados de modelos em cada característica, independentemente da classificação dos BLUPs observados. Consulte [R05](real_data_comparison.html) para as definições, resumos e figuras.
+A concordância entre modelos é uma questão distinta: os postos dos GEBVs são agrupados em cinco quintis de 39 indivíduos. A concordância exata entre quintis, a diferença absoluta média entre quintis e o kappa de Cohen com ponderação linear comparam os 21 pares não ordenados de modelos em cada característica, independentemente da classificação dos BLUPs. Consulte [R05](real_data_comparison.html) para as definições, resumos e figuras.
 
 ### Principais resultados científicos
 
@@ -392,13 +392,13 @@ O GBLUP-A lidera Pearson e Spearman médios nos folds externos finitos comuns e 
 
 Todos os 12 pares ANN–GBLUP favorecem GBLUP em cada métrica principal para Cer e BM. Em LP, 4 contrastes médios de Pearson, 3 de Spearman e 6 de MAE favorecem ANN; nenhum contraste de RMSE favorece ANN. Os conjuntos finitos pareados podem diferir do conjunto comum aos sete modelos. Os erros brutos são específicos de cada característica.
 
-| Característica | Spearman global | Menor erro médio de classificação | Recuperação dos 20% superiores |
+| Característica | Spearman global | Menor erro médio de classificação | Recuperação dos 20% de indivíduos mais desejáveis |
 | :-- | :-- | :-- | :-- |
-| Cer | GBLUP-A; 0.6425 | GBLUP-A; 36.40 | ANN-L1; 23/39 |
-| BM | ANN-0; 0.2703 | ANN-0; 53.84 | GBLUP-A; 11/39 |
+| Cer | GBLUP-A; 0.6425 | GBLUP-A; 36.40 | GBLUP-A, GBLUP-AD, GBLUP-ADE; 19/39 |
+| BM | ANN-0; 0.2703 | ANN-0; 53.84 | GBLUP-AD, ANN-L1, ANN-L1+L2; 21/39 |
 | LP | ANN-L1+L2; 0.2446 | ANN-L1; 53.71 | ANN-L2; 14/39 |
 
-A classificação OOF e a recuperação do grupo superior avaliam a ordenação individual após a média das cinco predições, não a associação média dentro dos folds. A ANN-L1 recupera 23 dos 39 maiores BLUPs de Cer, contra 22 de cada GBLUP. O kappa ponderado varia de 0,7885 a 1,0000 (Cer), 0,6667 a 0,9615 (BM) e 0,4359 a 0,9872 (LP). GBLUP-AD e GBLUP-ADE apresentam a maior concordância. A concordância avalia estratos preditos, não validade preditiva ou ganho de seleção realizado.
+A classificação OOF e a recuperação do grupo selecionado avaliam a ordenação individual após a média dos cinco GEBVs, não a associação média dentro dos folds. Cada modelo GBLUP recupera 19 dos 39 indivíduos com os menores BLUPs para Cer. GBLUP-AD, ANN-L1 e ANN-L1+L2 compartilham a maior recuperação para BM (21/39), enquanto ANN-L2 lidera a recuperação para LP (14/39). O kappa ponderado varia de 0,7885 a 1,0000 (Cer), 0,6667 a 0,9615 (BM) e 0,4359 a 0,9872 (LP). GBLUP-AD e GBLUP-ADE apresentam a maior concordância. A concordância avalia estratos preditos, não validade preditiva ou ganho de seleção realizado.
 
 #### Regularização explícita dos pesos
 
@@ -412,13 +412,13 @@ Os seguintes líderes entre variantes ANN são descritivos, não regras de sele�
 | MAE médio | ANN-L1+L2 | ANN-L2 | ANN-L1 |
 | Spearman global | ANN-L1+L2 | ANN-0 | ANN-L1+L2 |
 | Erro absoluto médio de classificação | ANN-L1 | ANN-0 | ANN-L1 |
-| Recuperação do grupo superior | ANN-L1 | ANN-0, ANN-L2 | ANN-L2 |
+| Recuperação do grupo selecionado | ANN-L1 | ANN-L1, ANN-L1+L2 | ANN-L2 |
 
 O benefício mais evidente da regularização para Pearson dos valores genéticos ocorre em C1. Nos dados reais, a ANN-L1+L2 lidera Pearson médio entre ANNs nas três características, mas os erros e as classificações mais favoráveis dependem da característica. Viés e inclinação complementam a calibração; uma inclinação média próxima de um não garante boa calibração em cada fold. Arquitetura, taxa de aprendizado e penalizações aplicáveis são selecionadas independentemente para cada variante; as comparações não identificam efeitos causais isolados das penalizações.
 
 #### Conclusões científicas integradas
 
-A busca unificada amplia a cobertura de candidatos, mas não garante melhor desempenho externo. Os GBLUPs permanecem como referência descritiva mais favorável na recuperação do sinal genético e na associação nos folds comuns e RMSE dos dados reais. Benefícios específicos das ANNs ocorrem em Spearman fenotípico em C3, MAE em LP e em critérios de classificação ou recuperação do grupo superior nos dados reais. O domínio ampliado foi desenvolvido retrospectivamente com os mesmos dados e partições: embora cada seleção definitiva utilize apenas RMSE interno e critérios de desempate, os resultados não constituem uma validação externa independente do processo de desenvolvimento. Os folds repetidos são dependentes e os BLUPs reais foram estimados antes da validação genômica. As comparações não estabelecem superioridade universal, significância ou ganho genético realizado. Consulte [M05](simulated_data_comparison.html) e [R05](real_data_comparison.html).
+A busca unificada amplia a cobertura de candidatos, mas não garante melhor desempenho externo. Os GBLUPs permanecem como referência descritiva mais favorável na recuperação do sinal genético e na associação nos folds comuns e RMSE dos dados reais. Benefícios específicos das ANNs ocorrem em Spearman fenotípico em C3, MAE em LP e na classificação individual de BM e LP. Os GBLUPs lideram os critérios de classificação para Cer; variantes ANN lideram dois critérios e compartilham a maior recuperação para BM, enquanto as quatro variantes ANN superam os três GBLUPs nos quatro critérios de classificação para LP. O domínio ampliado foi desenvolvido retrospectivamente com os mesmos dados e partições: embora cada seleção definitiva utilize apenas RMSE interno e critérios de desempate, os resultados não constituem uma validação externa independente do processo de desenvolvimento. Os folds repetidos são dependentes e os BLUPs reais foram estimados antes da validação genômica. As comparações não estabelecem superioridade universal, significância ou ganho genético realizado. Consulte [M05](simulated_data_comparison.html) e [R05](real_data_comparison.html).
 ### Interpretação dos critérios de avaliação
 
 Nas simulações, a associação com os valores genéticos verdadeiros mede a
@@ -435,7 +435,7 @@ O desenho de validação cruzada repetida reutiliza indivíduos. Os desvios-padr
 entre partições resumem a variação entre elas, e os contrastes médios pareados
 descrevem as diferenças entre procedimentos de predição. As medidas de
 concordância resumem a semelhança entre as classificações preditas.
-A recuperação do grupo superior mede a coincidência com os 39 maiores BLUPs.
+A recuperação do grupo selecionado mede a coincidência com os 39 indivíduos com os BLUPs mais desejáveis.
 As avaliações por cenário e característica são apresentadas no
 [M05](simulated_data_comparison.html) e no [R05](real_data_comparison.html).
 

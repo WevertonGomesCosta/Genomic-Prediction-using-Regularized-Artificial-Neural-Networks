@@ -45,8 +45,8 @@ The tutorial is intended for graduate students, researchers and practitioners in
 | Markers used | 4,010 | 20,887 SNPs after quality control |
 | Population | F2 | 13 coffee progenies |
 | Scenarios or traits | Six genetic scenarios (C1–C6) | Cer, BM and LP |
-| Response for fitting | Simulated phenotype | Individual phenotypic BLUP |
-| Primary assessment target | Known true genetic value | Individual phenotypic BLUP |
+| Response for fitting | Simulated phenotype | Individual BLUP |
+| Primary assessment target | Known true genetic value | Individual BLUP |
 | Complementary target | Simulated phenotype | — |
 | Outer validation | 5 repetitions × 5 folds | 5 repetitions × 5 folds |
 | Inner validation (ANN) | 4 folds | 4 folds |
@@ -94,7 +94,7 @@ All seven models share the 25 outer splits in each dataset. Each simulated split
 
 The genomic relationship matrices use the available genotypes of the complete candidate panel. The real-data BLUPs are estimated before genomic cross-validation; the resulting predictions evaluate recovery of these adjusted signals within the studied population, not direct recovery of known true genetic values.
 
-Pearson, Spearman, RMSE and MAE are the primary metrics; prediction bias and calibration slope are complementary. R05 also compares matched ANN–GBLUP contrasts, global rankings after averaging repeated out-of-fold (OOF) predictions, top-20% recovery and agreement between predicted quintiles, including linearly weighted Cohen's kappa. These measures address different evaluation questions. See [About / Sobre](about.html) for the full methodology and interpretation boundaries.
+For the coffee data, predictions from the seven genomic models on the BLUP scale are termed genomic estimated breeding values (GEBVs). Pearson, Spearman, RMSE and MAE are the primary metrics; prediction bias and calibration slope are complementary. R05 also compares matched ANN–GBLUP contrasts, global rankings after averaging five out-of-fold (OOF) GEBVs per individual, recovery of the 20% most desirable individuals (lower BLUPs for Cer and BM, higher BLUPs for LP) and agreement between GEBV-ranking quintiles, including linearly weighted Cohen's kappa. These measures address different evaluation questions. See [About / Sobre](about.html) for the full methodology and interpretation boundaries.
 
 ### Reproducibility and project information
 
@@ -118,8 +118,8 @@ O tutorial é destinado a estudantes de pós-graduação, pesquisadores e profis
 | Marcadores utilizados | 4.010 | 20.887 SNPs após controle de qualidade |
 | População | F2 | 13 progênies de cafeeiro |
 | Cenários ou características | Seis cenários genéticos (C1–C6) | Cer, BM e LP |
-| Resposta para ajuste | Fenótipo simulado | BLUP fenotípico individual |
-| Alvo principal de avaliação | Valor genético verdadeiro conhecido | BLUP fenotípico individual |
+| Resposta para ajuste | Fenótipo simulado | BLUP individual |
+| Alvo principal de avaliação | Valor genético verdadeiro conhecido | BLUP individual |
 | Alvo complementar | Fenótipo simulado | — |
 | Validação externa | 5 repetições × 5 folds | 5 repetições × 5 folds |
 | Validação interna (ANN) | 4 folds | 4 folds |
@@ -167,7 +167,7 @@ Os sete modelos compartilham as 25 partições externas de cada conjunto. Cada p
 
 As matrizes de parentesco genômico utilizam os genótipos disponíveis do painel completo de candidatos. Os BLUPs dos dados reais são estimados antes da validação cruzada genômica; as predições resultantes avaliam a recuperação desses sinais ajustados dentro da população estudada, e não a recuperação direta de valores genéticos verdadeiros conhecidos.
 
-Pearson, Spearman, RMSE e MAE são as métricas principais; o viés das predições e a inclinação de calibração são complementares. O R05 também compara contrastes pareados ANN–GBLUP, classificações globais após a média das predições repetidas fora do fold (OOF), recuperação dos 20% superiores e concordância entre quintis preditos, incluindo o kappa de Cohen com ponderação linear. Essas medidas respondem a diferentes questões de avaliação. Consulte [About / Sobre](about.html) para a metodologia completa e os limites de interpretação.
+Nos dados de café, os valores preditos pelos sete modelos genômicos na escala dos BLUPs são denominados valores genéticos genômicos estimados (GEBVs). Pearson, Spearman, RMSE e MAE são as métricas principais; o viés das predições e a inclinação de calibração são complementares. O R05 também compara contrastes pareados ANN–GBLUP, classificações globais após a média dos cinco GEBVs fora do fold (OOF) por indivíduo, recuperação dos 20% de indivíduos mais desejáveis (menores BLUPs para Cer e BM, maiores BLUPs para LP) e concordância entre quintis dos GEBVs, incluindo o kappa de Cohen com ponderação linear. Essas medidas respondem a diferentes questões de avaliação. Consulte [About / Sobre](about.html) para a metodologia completa e os limites de interpretação.
 
 ### Reprodutibilidade e informações do projeto
 

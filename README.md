@@ -38,15 +38,15 @@ All four ANN configurations use early stopping to select training duration, whic
 | Markers used | 4,010 | 20,887 retained SNPs |
 | Population | F2 | 13 coffee progenies |
 | Scenarios or traits | Six genetic scenarios (C1–C6) | Cer, BM and LP |
-| Response for fitting | Simulated phenotype | Individual phenotypic BLUP |
-| Primary assessment target | Known true genetic value | Individual phenotypic BLUP |
+| Response for fitting | Simulated phenotype | Individual BLUP |
+| Primary assessment target | Known true genetic value | Individual BLUP |
 | Complementary target | Simulated phenotype | — |
 
 ### Model selection and evaluation metrics
 
 ANN hyperparameters are selected independently for each variant and outer task from the unified set of evaluated candidates, minimizing mean inner RMSE with mean Pearson as the first tie-breaker. The computationally intensive tuning is documented separately from final fitting; outer performance is not used to select a configuration.
 
-Predictive performance is evaluated using Pearson and Spearman correlations, RMSE, and MAE. Prediction bias and calibration slope are complementary measures. The real-data comparison also evaluates matched ANN–GBLUP contrasts, global Spearman correlation and absolute rank errors after averaging repeated out-of-fold (OOF) predictions, recovery of the highest 20% of BLUPs, exact agreement and mean absolute difference between predicted quintiles, and linearly weighted Cohen's kappa between models.
+For the coffee data, predictions from all seven genomic models on the BLUP scale are termed genomic estimated breeding values (GEBVs). Predictive performance is evaluated using Pearson and Spearman correlations, RMSE, and MAE. Prediction bias and calibration slope are complementary measures. The real-data comparison also evaluates matched ANN–GBLUP contrasts, global Spearman correlation and absolute rank errors after averaging the five out-of-fold (OOF) GEBVs per individual, recovery of the 20% most desirable individuals (lower BLUPs for Cer and BM, higher BLUPs for LP), exact agreement and mean absolute difference between GEBV-ranking quintiles, and linearly weighted Cohen's kappa between models.
 
 ### Analytical sequence
 
@@ -90,7 +90,7 @@ The [About](https://wevertongomescosta.github.io/Genomic-Prediction-using-Regula
 ### Main scientific findings
 
 - GBLUP leads the four primary genetic-value metrics in all six simulated scenarios; ANN-L2 has the largest mean phenotype Spearman in C3 (a small descriptive difference).
-- GBLUP-A leads the mean common-split Pearson, Spearman and RMSE in all three real traits. ANN-L1 has the lowest LP MAE. ANN-L1 recovers 23/39 highest Cer BLUPs, ANN-0 leads BM global rank correlation, and ANN-L2 recovers 14/39 highest LP BLUPs.
+- GBLUP-A has the highest mean common-split Pearson and Spearman and the lowest mean RMSE in all three real traits. ANN-L1 has the lowest LP MAE. Each GBLUP model recovers 19 of the 39 individuals with the lowest BLUPs for Cer. For BM, ANN-0 leads global Spearman correlation, whereas GBLUP-AD, ANN-L1 and ANN-L1+L2 share the greatest recovery (21/39). For LP, ANN-L2 achieves the greatest recovery (14/39).
 - Regularization benefits depend on the group and criterion; architecture and learning rate are tuned independently for each variant. The expanded candidate domain was developed retrospectively on the same data and outer partitions, so these results are not independent validation of the development process.
 
 These descriptive findings distinguish genetic-signal recovery, prediction of observed targets, prediction error, calibration, individual ordering and agreement between models. They do not establish universal model superiority, isolated causal effects of regularization or realized genetic gain.
@@ -134,7 +134,7 @@ a new model fit. Machine-readable summaries are documented in
 
 #### Reproduce downstream analyses from persisted objects
 
-The prepared datasets, fixed cross-validation designs, phenotypic BLUPs, final ANN/GBLUP results, predictions and rankings are versioned. M05 and R05 read the canonical final RDS files without another fit. The four ANN tutorials read the 15 versioned analytical inputs under `output/` directly. No additional release archive is required. See [output documentation](output/README.md) for the shared and dataset-specific inputs. The historical experiment is preserved in the Git history and release; checkpoints and logs are not part of the tutorial.
+The prepared datasets, fixed cross-validation designs, BLUPs, final ANN/GBLUP results, predictions and rankings are versioned. M05 and R05 read the canonical final RDS files without another fit. The four ANN tutorials read the 15 versioned analytical inputs under `output/` directly. No additional release archive is required. See [output documentation](output/README.md) for the shared and dataset-specific inputs. The historical experiment is preserved in the Git history and release; checkpoints and logs are not part of the tutorial.
 
 #### Prepare the computational environment
 
@@ -230,15 +230,15 @@ As quatro configurações ANN utilizam early stopping para selecionar a duraçã
 | Marcadores utilizados | 4.010 | 20.887 SNPs mantidos |
 | População | F2 | 13 progênies de cafeeiro |
 | Cenários ou características | Seis cenários genéticos (C1–C6) | Cer, BM e LP |
-| Resposta para ajuste | Fenótipo simulado | BLUP fenotípico individual |
-| Alvo principal de avaliação | Valor genético verdadeiro conhecido | BLUP fenotípico individual |
+| Resposta para ajuste | Fenótipo simulado | BLUP individual |
+| Alvo principal de avaliação | Valor genético verdadeiro conhecido | BLUP individual |
 | Alvo complementar | Fenótipo simulado | — |
 
 ### Seleção dos modelos e métricas de avaliação
 
 Os hiperparâmetros das ANN são selecionados independentemente por variante e tarefa externa a partir da união dos candidatos avaliados, minimizando o RMSE interno médio com Pearson médio como primeiro desempate. O tuning computacionalmente intensivo é documentado separadamente dos ajustes finais; o desempenho externo não seleciona configurações.
 
-O desempenho preditivo é avaliado pelas correlações de Pearson e Spearman, RMSE e MAE. O viés das predições e a inclinação de calibração complementam essas medidas. A comparação dos dados reais também avalia contrastes pareados ANN–GBLUP, correlação global de Spearman e erros absolutos de classificação após a média das predições repetidas fora do fold (OOF), recuperação dos 20% maiores BLUPs, concordância exata e diferença absoluta média entre quintis preditos e kappa de Cohen com ponderação linear entre modelos.
+Para os dados de café, os valores preditos pelos sete modelos genômicos na escala dos BLUPs são denominados valores genéticos genômicos estimados (GEBVs). O desempenho preditivo é avaliado pelas correlações de Pearson e Spearman, RMSE e MAE. O viés das predições e a inclinação de calibração complementam essas medidas. A comparação dos dados reais também avalia contrastes pareados ANN–GBLUP, correlação global de Spearman e erros absolutos de classificação após a média dos cinco GEBVs fora do fold (OOF) por indivíduo, recuperação dos 20% de indivíduos mais desejáveis (menores BLUPs para Cer e BM, maiores BLUPs para LP), concordância exata e diferença absoluta média entre quintis dos GEBVs e kappa de Cohen com ponderação linear entre modelos.
 
 ### Sequência analítica
 
@@ -282,7 +282,7 @@ A página [Sobre](https://wevertongomescosta.github.io/Genomic-Prediction-using-
 ### Principais resultados científicos
 
 - Os GBLUPs lideram as quatro métricas principais dos valores genéticos nos seis cenários; a ANN-L2 apresenta o maior Spearman fenotípico médio em C3 (pequena diferença descritiva).
-- O GBLUP-A lidera Pearson e Spearman médios nos folds comuns e RMSE médio nas três características reais. A ANN-L1 apresenta o menor MAE em LP. A ANN-L1 recupera 23/39 maiores BLUPs de Cer, a ANN-0 lidera a correlação global de classificação em BM e a ANN-L2 recupera 14/39 maiores BLUPs de LP.
+- O GBLUP-A apresenta as maiores correlações médias de Pearson e Spearman nos folds comuns e o menor RMSE médio nas três características reais. A ANN-L1 apresenta o menor MAE em LP. Cada modelo GBLUP recupera 19 dos 39 indivíduos com os menores BLUPs para Cer. Para BM, a ANN-0 apresenta a maior correlação global de Spearman, enquanto GBLUP-AD, ANN-L1 e ANN-L1+L2 compartilham a maior recuperação (21/39). Para LP, a ANN-L2 apresenta a maior recuperação (14/39).
 - Os benefícios da regularização dependem do grupo e critério; arquitetura e taxa de aprendizado são selecionadas independentemente por variante. O domínio ampliado foi desenvolvido retrospectivamente com os mesmos dados e partições externas; esses resultados não constituem uma validação independente do desenvolvimento.
 
 Esses resultados descritivos distinguem a recuperação do sinal genético, a predição dos alvos observados, o erro de predição, a calibração, a ordenação individual e a concordância entre modelos. Não estabelecem superioridade universal de modelos, efeitos causais isolados da regularização ou ganho genético realizado.
@@ -327,7 +327,7 @@ estão documentados em [output/README.md](output/README.md).
 
 #### Reproduzir análises posteriores a partir dos objetos persistidos
 
-Os dados preparados, desenhos fixos, BLUPs fenotípicos, resultados finais ANN/GBLUP, predições e classificações estão versionados. M05 e R05 leem os RDS finais canônicos sem novos ajustes. Os quatro tutoriais ANN utilizam diretamente os 15 objetos analíticos versionados em `output/`, sem pacote adicional da release. Consulte a [documentação dos resultados](output/README.md) para identificar os objetos compartilhados e específicos de cada conjunto de dados. O experimento histórico permanece no histórico Git e na release; checkpoints e logs não integram o tutorial.
+Os dados preparados, desenhos fixos, BLUPs, resultados finais ANN/GBLUP, predições e classificações estão versionados. M05 e R05 leem os RDS finais canônicos sem novos ajustes. Os quatro tutoriais ANN utilizam diretamente os 15 objetos analíticos versionados em `output/`, sem pacote adicional da release. Consulte a [documentação dos resultados](output/README.md) para identificar os objetos compartilhados e específicos de cada conjunto de dados. O experimento histórico permanece no histórico Git e na release; checkpoints e logs não integram o tutorial.
 
 #### Preparar o ambiente computacional
 

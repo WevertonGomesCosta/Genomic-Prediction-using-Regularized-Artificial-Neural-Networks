@@ -39,10 +39,12 @@ The selection uses internal assessment RMSE and fixed tie-breakers only;
 outer assessment responses are reserved for evaluation. The combined search
 was developed retrospectively, so these outer partitions are not a new
 independent validation of the entire search development process.
-The response is the precomputed phenotypic BLUP for each trait of *Coffea
+The response is the precomputed BLUP for each trait of *Coffea
 arabica*. The phenotypic model is not refitted within each genomic fold.
 The evaluation therefore concerns genomic prediction of BLUPs, not end-to-end
-validation from raw phenotypes.
+validation from raw phenotypes. Predictions on the BLUP scale from
+the ANN variants are termed genomic estimated breeding values (GEBVs),
+without implying an exclusively additive genetic component.
 
 ## 2. Packages and dependencies
 
@@ -60,7 +62,7 @@ library(kableExtra)
 ## 3. Genomic data and cross-validation
 
 The analysis receives the quality-controlled genotype matrix and aligned
-individual phenotypic BLUPs from R02, together with the nested validation
+individual BLUPs from R02, together with the nested validation
 design established in R03. Individual identifiers connect the marker rows,
 responses and predictions throughout the analysis.
 
@@ -129,7 +131,7 @@ input_object_summary <- data.frame(
   ),
   Role = c(
     "Marker predictors for all ANN variants.",
-    "Aligned individual phenotypic BLUPs and associated data.",
+    "Aligned individual BLUPs and associated data.",
     "Names of the quantitative prediction targets.",
     "Individual identifiers connecting genotypes and BLUPs.",
     "Held-out outer evaluation partitions.",
@@ -285,7 +287,7 @@ elementwise. A single linear output is used for the continuous response:
 \mathbf{w}_{o}^{\mathsf{T}}\mathbf{h}_i^{(L)}+b_o.
 \]
 
-The predicted standardized BLUP is transformed back to its original
+The standardized GEBV is transformed back to its original
 scale using the response mean and scale from the corresponding fitting set:
 
 \[
@@ -1265,26 +1267,24 @@ knitr::kable(
 
 ### 9.1 Metrics within each outer assessment split
 
-Each model-task result compares 39 pairs of observed phenotypic BLUPs
-and held-out predictions. These metrics describe genomic prediction
+Each model-task result compares 39 pairs of BLUPs
+and held-out GEBVs. These metrics describe genomic prediction
 of precomputed BLUPs, not recovery of known true genetic values.
 
 | Metric | Interpretation | Reference direction |
 |:-------|:---------------|:--------------------|
-| Pearson correlation | Linear association between observed and predicted BLUPs | Higher |
-| Spearman correlation | Association between the ranks of observed and predicted BLUPs | Higher |
+| Pearson correlation | Linear association between BLUPs and GEBVs | Higher |
+| Spearman correlation | Association between the ranks of BLUPs and GEBVs | Higher |
 | RMSE | Quadratic prediction error on the BLUP scale | Lower |
 | MAE | Absolute prediction error on the BLUP scale | Lower |
 | Bias | Mean signed prediction error | Close to zero |
-| Slope | Calibration slope of observed on predicted BLUPs | Close to one |
+| Slope | Calibration slope of BLUPs on GEBVs | Close to one |
 
-Pearson measures linear association, not equality of predicted and
-observed BLUPs. Spearman measures agreement in ordering within the
+Pearson measures linear association, not equality of GEBVs and BLUPs. Spearman measures agreement in ordering within the
 assessment split. A strong correlation can coexist with systematic
 bias or differences in scale.
 
-Let \(y_i\) and \(\widehat y_i\) denote the observed and predicted
-BLUPs of assessment individual \(i\), with \(n=39\). Pearson is the
+Let \(y_i\) and \(\widehat y_i\) denote the BLUPs and GEBVs of assessment individual \(i\), with \(n=39\). Pearson is the
 sample correlation of \(y\) and \(\widehat y\):
 
 $$
@@ -1312,7 +1312,7 @@ indicates average overprediction and negative bias indicates
 underprediction. A mean bias near zero need not imply small individual
 errors because positive and negative errors can cancel.
 
-Calibration slope is the coefficient of the predicted BLUP in an
+Calibration slope is the coefficient of the GEBV in an
 ordinary least-squares regression with an intercept:
 
 $$
@@ -1331,8 +1331,8 @@ No \(R^2\) metric is used.
 
 For each trait and ANN variant, the 25 outer fitting tasks provide
 one value of each metric per split. The implementation stores
-Pearson, Spearman and slope as NA when either the observed or the
-predicted BLUPs are constant. The error metrics remain calculable
+Pearson, Spearman and slope as NA when either the BLUPs or the
+GEBVs are constant. The error metrics remain calculable
 when both vectors are finite.
 
 Let \(\mathcal{S}_M\) be the set of splits with a finite value for
@@ -1472,7 +1472,7 @@ The joint comparison with GBLUP is reserved for R05.
 
 Each individual belongs to one outer assessment fold per repetition,
 giving five out-of-fold (OOF) predictions for each trait and ANN
-variant. The reference phenotypic BLUP is unchanged across the
+variant. The BLUP is unchanged across the
 five repetitions. For individual \(i\), let \(\widehat y_{ir}\)
 denote the held-out prediction in repetition \(r\). The prediction
 used for ranking is
@@ -1492,7 +1492,7 @@ $$
 and `N_OOF`, the number of contributing predictions. This
 standard deviation describes variation across repeated genomic
 fits, not a standard error or prediction interval. The analysis
-averages predicted BLUPs, not the ranks calculated in separate
+averages GEBVs, not the ranks calculated in separate
 repetitions.
 
 | Unit | Expected records |
@@ -1505,12 +1505,12 @@ repetitions.
 
 ### 10.2 Individual ranking and rank errors
 
-Observed and mean predicted BLUPs are ranked separately within each trait
+BLUPs and mean GEBVs are ranked separately within each trait
 and variant: increasing for Cer and BM and decreasing for LP. Rank 1
 corresponds to the most desirable value under the specified objective.
 Ties receive their average rank through `ties.method = "average"`.
 
-Let \(R_i\) and \(\widehat R_i\) denote the observed and predicted
+Let \(R_i\) and \(\widehat R_i\) denote the BLUP and GEBV
 ranks. The signed rank difference and absolute rank error are
 
 $$
@@ -1518,12 +1518,11 @@ D_i=\widehat R_i-R_i,\qquad E_i=|D_i|.
 $$
 
 A positive difference places the individual farther down the
-predicted ranking than in the observed ranking, and a negative
+GEBV ranking than in the BLUP ranking, and a negative
 difference places it higher. The mean and median of \(E_i\)
 describe the magnitude of displacement in rank positions.
 
-Global ranking Spearman is calculated over the 195 observed and
-predicted ranks. It is not the mean of the 25 split-level Spearman
+Global ranking Spearman is calculated over the 195 BLUP and GEBV ranks. It is not the mean of the 25 split-level Spearman
 correlations of Section 9, each computed on 39 individuals.
 
 ### 10.3 Selection-oriented top-20% agreement
@@ -1535,7 +1534,7 @@ n_s=\lceil 0.20\times195\rceil=39.
 $$
 
 Let \(S_o\) and \(S_p\) be the sets containing the 39 most desirable
-observed and mean predicted BLUPs, respectively. Their agreement is
+BLUPs and mean GEBVs, respectively. Their agreement is
 
 $$
 \operatorname{Overlap}_N=|S_o\cap S_p|,
@@ -1543,8 +1542,8 @@ $$
 \operatorname{Overlap}_{\mathrm{rate}}=\frac{|S_o\cap S_p|}{39}.
 $$
 
-The overlap rate is the fraction of the observed selected group
-recovered by the predicted selected group. It is neither a correlation
+The overlap rate is the fraction of the BLUP-based selected group
+recovered by the GEBV-based selected group. It is neither a correlation
 nor a chance-corrected index or an estimate of genetic gain.
 The individual ID is the deterministic secondary ordering criterion
 when selecting the groups, so both groups contain exactly
@@ -1621,7 +1620,7 @@ for (model_name in MODEL_LEVELS) {
       ))
     }
 
-    # Use the same selection direction for observed and predicted BLUPs.
+    # Use the same selection direction for BLUPs and GEBVs.
     direction <- selection_direction[[trait]]
     ranking_group$Observed_Rank <- rank(direction * ranking_group$Observed_BLUP, ties.method = "average")
     ranking_group$Predicted_Rank <- rank(direction * ranking_group$Predicted_BLUP, ties.method = "average")
@@ -1667,7 +1666,7 @@ rownames(individual_ranking) <- NULL
 rownames(ranking_summary) <- NULL
 
 knitr::kable(ranking_summary, format = "html", digits = 4,
-  caption = "Agreement between observed and out-of-fold predicted rankings", row.names = FALSE) |>
+  caption = "Agreement between BLUP and mean OOF GEBV rankings", row.names = FALSE) |>
   kableExtra::kable_styling(full_width = TRUE,
   bootstrap_options = c("striped", "hover", "bordered")) |>
   kableExtra::scroll_box(width = "100%")
@@ -1863,11 +1862,11 @@ ggsave(
 )
 ```
 
-### 11.4 Observed versus predicted BLUPs
+### 11.4 BLUP versus GEBV
 
 Each point represents one individual: the horizontal coordinate is
-the precomputed phenotypic BLUP and the vertical coordinate is the
-mean of its five held-out predictions. There are 195 individuals per
+the BLUP and the vertical coordinate is the
+mean of its five OOF GEBVs. There are 195 individuals per
 trait-variant panel and 2,340 points across the 12 panels.
 
 The four variants of each trait use identical horizontal and vertical
@@ -1878,8 +1877,7 @@ records do not appear as points or contribute to any metric.
 Independent panel scales are obtained with `facet_wrap()` rather
 than `facet_grid()`, and both axes use the same 5% expansion and
 a square panel. The dashed identity line therefore represents
-equality at a visual angle of 45 degrees. No observed or predicted
-BLUP is changed or removed.
+equality at a visual angle of 45 degrees. No BLUP or GEBV is changed or removed.
 
 ```{r build-observed-predicted}
 # Use a separate plotting copy to retain the original ranking object.
@@ -1939,19 +1937,19 @@ p_observed_predicted <- ggplot(
   facet_wrap(vars(Trait, Model), ncol = 4, scales = "free") +
   scale_x_continuous(expand = expansion(mult = 0.05)) +
   scale_y_continuous(expand = expansion(mult = 0.05)) +
-  labs(x = "Observed individual BLUP",
-       y = "Mean out-of-fold predicted BLUP",
-       title = "Observed and predicted individual BLUPs") +
+  labs(x = "BLUP",
+       y = "Mean OOF GEBV",
+       title = "BLUP versus mean OOF GEBV") +
   ggthemes::theme_gdocs() +
   theme(legend.position = "none", aspect.ratio = 1)
 ```
 
-```{r show-observed-predicted, fig.width=14, fig.height=11, fig.cap="Observed phenotypic BLUPs versus mean out-of-fold ANN predictions. The four panels of each trait share identical x and y limits; the dashed identity line marks equality.", fig.alt="Twelve square scatterplot panels arranged in three trait rows and four ANN variant columns, with 195 individuals per panel and identical axis limits within each trait."}
+```{r show-observed-predicted, fig.width=14, fig.height=11, fig.cap="BLUPs versus mean OOF GEBVs. The four panels of each trait share identical x and y limits; the dashed identity line marks equality.", fig.alt="Twelve square scatterplot panels arranged in three trait rows and four ANN variant columns, with 195 individuals per panel and identical axis limits within each trait."}
 print(p_observed_predicted)
 ```
 
 Points above the identity line indicate overprediction relative to the
-reference BLUP, and points below it indicate underprediction. The shared
+BLUP, and points below it indicate underprediction. The shared
 axis limits within a trait allow dispersion and departures from equality
 to be assessed without stretching either axis independently. These
 plots concern averaged individual OOF predictions, not the calibration
@@ -1979,7 +1977,7 @@ held-out predictions and 2,340 individual OOF ranking records. These are
 recovered results, not new training calls. The four ANN variants retain
 all 25 outer assessments per trait. The error and ranking criteria may
 favor different variants; the results do not establish universal
-superiority of regularization. The phenotypic BLUPs remain precomputed,
+superiority of regularization. The BLUPs remain precomputed,
 and the overlapping repeated assessment splits are dependent.
 
 The final records retain the original schema. Routine rendering writes

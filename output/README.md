@@ -136,7 +136,7 @@ the subsequent genomic models.
 | [R02](../analysis/real_data_audit.Rmd) | `real/audit/` | `preprocessed_real_common.rds` |
 | [R03](../analysis/real_data_validation.Rmd) | `real/validation/` | `real_cv_design.rds` |
 
-R02 aligns the phenotypic BLUPs with the canonical genotype input
+R02 aligns the BLUPs with the canonical genotype input
 `geno_real.rds` and applies common marker quality control. The prepared
 object contains the aligned 195 individuals, retained SNP panel and
 prediction targets. Marker-quality, trait, family and individual-map
@@ -191,7 +191,7 @@ The seven versioned comparison CSVs under `real/comparison/` are:
 | [`real_model_common_split_correlation_summary.csv`](real/comparison/real_model_common_split_correlation_summary.csv) | Pearson and Spearman summaries on common finite splits by trait and model |
 | [`real_model_predictive_winners.csv`](real/comparison/real_model_predictive_winners.csv) | Descriptive predictive leaders by trait and metric |
 | [`real_ann_vs_gblup_matched_summary.csv`](real/comparison/real_ann_vs_gblup_matched_summary.csv) | Matched mean contrasts for each trait and ANN–GBLUP pair |
-| [`real_model_ranking_summary.csv`](real/comparison/real_model_ranking_summary.csv) | Global Spearman, absolute rank errors and upper-group recovery by trait and model |
+| [`real_model_ranking_summary.csv`](real/comparison/real_model_ranking_summary.csv) | Global Spearman, absolute rank errors and selected-group recovery by trait and model |
 | [`real_model_ranking_winners.csv`](real/comparison/real_model_ranking_winners.csv) | Descriptive ranking leaders by trait and criterion, retaining tied optima |
 | [`real_model_pairwise_quintile_weighted_kappa.csv`](real/comparison/real_model_pairwise_quintile_weighted_kappa.csv) | Weighted kappa, exact agreement and mean absolute quintile difference by trait and unordered model pair |
 
@@ -201,7 +201,7 @@ The units of evaluation differ across these results:
 |:--|--:|
 | Split-level evaluations (trait × model × outer split) | 525 |
 | Individual held-out predictions | 20,475 |
-| Individual ranking records (after averaging five OOF predictions) | 4,095 |
+| Individual ranking records (after averaging five OOF GEBVs) | 4,095 |
 | Trait × ANN–GBLUP pair combinations | 36 |
 | Mean contrasts across four primary metrics | 144 |
 | Predicted quintile groups (trait × model × quintile) | 105 |
@@ -211,7 +211,7 @@ The units of evaluation differ across these results:
 Split-level predictive association and individual ranking after OOF
 aggregation are distinct quantities. The 12 ANN–GBLUP pairs per trait use
 matched outer splits for the contrasts. Quintile agreement compares model
-rankings, not predictions against observed BLUPs. Descriptive differences
+rankings, not predictions against BLUPs. Descriptive differences
 and agreement do not establish statistical significance or predictive
 superiority.
 
